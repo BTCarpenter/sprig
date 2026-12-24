@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#fbf8ef">
+<meta name="theme-color" content="#fbf8ef" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#181b18" media="(prefers-color-scheme:dark)">
 <title>Sprig</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -97,6 +98,12 @@
   .logged-food { user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
   .logged-food .food-art { cursor:grab; touch-action:none; }
   .logged-food .food-art svg { pointer-events:none; }
+  .food-list.selecting .food-art { cursor:pointer; touch-action:auto; }
+  .food-list.selecting .row-arrow { visibility:hidden; }
+  .logged-food[aria-pressed=true] { background:#edf1e7; }
+  .logged-food[aria-pressed=true] .food-art { background:var(--forest); color:white; }
+  #diary-actions { display:flex; align-items:center; justify-content:space-between; padding-top:14px; }
+  .dock:has(#diary-actions:not([hidden])) :is(.grip,.search-line) { display:none; }
   .food-list.dragging { overflow-anchor:none; }
   .drag-source { opacity:.3; }
   .drag-preview { position:fixed; z-index:5; pointer-events:none; background:#fffdf7; border:0; padding:8px; border-radius:12px; box-shadow:0 6px 24px #2035282b; }
@@ -191,6 +198,39 @@
     .macro { gap: 5px; }
     .macro .gauge { width: 27px; }
   }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      color-scheme:dark;
+      --paper:#181b18;
+      --ink:#f1f0e8;
+      --muted:#b3b8af;
+      --line:#363c35;
+      --forest:#a0d3ac;
+      --forest-dark:#c0e6c5;
+      --surface:#222621;
+      --soft:#2c352d;
+      color:var(--ink);
+      background:#101210;
+    }
+    .overview,.food-list,.drag-preview { background:var(--surface); }
+    .calorie-gauge .track { stroke:#354337; }
+    .macro .track { stroke:color-mix(in srgb,var(--macro-color) 24%,var(--surface)); }
+    .macro .arc { stroke:color-mix(in srgb,var(--macro-color) 72%,white); }
+    .macro:active,.quick-add:hover,.logged-food:hover,.icon-button:not(:disabled):hover { background:#30372f; }
+    #source-list .food-copy::after { background:linear-gradient(to right,var(--color) var(--share),var(--line) var(--share)); }
+    .food-row { border-top-color:var(--line); }
+    .food-art { background:#354134; color:#c9dec2; }
+    .selecting .result:has(.pick[aria-pressed=true]),.logged-food[aria-pressed=true],.drop-zone { background:#314737; }
+    .logged-food[aria-pressed=true] .food-art,.result .pick[aria-pressed=true] .food-art,.primary,.empty-meal.drop-zone { color:#142619; }
+    .search-wrap,select,.field input,#targets-form input { background:var(--surface); border-color:#414a40; color:var(--ink); }
+    #meal-picker,.empty-meal,.text-button,.quick-plus,.stepper .icon-button,.sheet-head .icon-button { background:var(--soft); }
+    .text-button:hover { background:#39463a; }
+    .danger,.danger:hover { color:#ffb9a9; background:#492f29; }
+    .grip::after,.handle { background:#586056; }
+    .toast { background:#38473a; }
+    dialog::backdrop { background:#06090699; }
+    #shade { background:#06090699; }
+  }
   @media (prefers-reduced-motion: reduce) { .arc { transition: none; } }
 </style>
 </head>
@@ -240,6 +280,10 @@
   <div id="announcement" class="sr-only" role="status" aria-atomic="true"></div>
   <div id="shade" hidden></div>
   <footer class="dock" id="sheet" aria-labelledby="sheet-title">
+    <div id="diary-actions" hidden>
+      <button type="button" class="text-button" id="cancel-delete">Cancel</button>
+      <button type="button" class="text-button danger" id="delete-selected"></button>
+    </div>
     <button class="grip" id="grip" type="button" aria-label="Recent foods" aria-expanded="false" aria-controls="results"></button>
     <h2 id="sheet-title" class="sr-only">Add food</h2>
     <div class="search-line">
@@ -731,6 +775,7 @@
   }
   function selectDay(date) {
     if (!Number.isFinite(date.getTime()) || date > today()) return;
+    clearDiarySelection();
     dismissToast();
     selectedDate = date;
     render();
@@ -806,12 +851,59 @@
     if (!event.detail) dock.classList.contains("expanded") ? closeSheet() : openSheet();
   });
   const list = $("foods");
+  const selectedEntries = new Set();
+  function updateDiarySelection() {
+    const count = selectedEntries.size;
+    list.classList.toggle("selecting",count > 0);
+    $("diary-actions").hidden = !count;
+    $("delete-selected").textContent = `Delete ${count} ${count === 1 ? "entry" : "entries"}`;
+    for (const row of list.querySelectorAll("[data-edit]")) {
+      const selected = selectedEntries.has(row.dataset.edit);
+      const art = row.querySelector(".food-art");
+      if (count) row.setAttribute("aria-pressed",String(selected));
+      else row.removeAttribute("aria-pressed");
+      if (selected && !art.dataset.original) {
+        art.dataset.original = art.innerHTML;
+        art.innerHTML = icon("check");
+      } else if (!selected && art.dataset.original) {
+        art.innerHTML = art.dataset.original;
+        delete art.dataset.original;
+      }
+      row.setAttribute("aria-label",`${count ? "Select" : "Edit"} ${row.querySelector("strong").textContent}, ${row.querySelector(".energy").textContent}`);
+    }
+  }
+  function clearDiarySelection() {
+    selectedEntries.clear();
+    updateDiarySelection();
+  }
+  $("cancel-delete").onclick = clearDiarySelection;
+  $("delete-selected").onclick = () => {
+    const key = selectedKey();
+    const before = entries();
+    const count = selectedEntries.size;
+    if (!count) return;
+    state.days[key] = before.filter(item => !selectedEntries.has(item.entryId));
+    clearDiarySelection();
+    save();
+    render();
+    toast(`Deleted ${count} ${count === 1 ? "entry" : "entries"}`, () => { state.days[key] = before; });
+  };
+  list.addEventListener("keydown", event => {
+    if (event.key === " " && !event.repeat) {
+      event.preventDefault();
+      event.target.closest("[data-edit]")?.querySelector(".food-art").click();
+    }
+  });
+  window.addEventListener("keydown", event => {
+    if (event.key === "Escape" && selectedEntries.size) clearDiarySelection();
+  });
   let drag, ignoreClick = false;
   list.addEventListener("pointerdown", event => {
     const row = event.target.closest("[data-edit]");
     if (!row || !event.isPrimary || event.button !== 0 || event.pointerType === "touch") return;
     ignoreClick = false;
-    row.setPointerCapture(event.pointerId);
+    if (selectedEntries.size) return;
+    (event.target.closest(".food-art") || row).setPointerCapture(event.pointerId);
     drag = {row, id:event.pointerId, x:event.clientX, y:event.clientY};
   });
   // Touch events let iOS keep scrolling until a hold establishes drag intent.
@@ -820,6 +912,7 @@
     const row = event.target.closest("[data-edit]");
     if (!row) return;
     ignoreClick = false;
+    if (selectedEntries.size) return;
     const {clientX:x,clientY:y,identifier} = event.touches[0];
     drag = {row,x,y,identifier,handle:!!event.target.closest(".food-art")};
     drag.timer = setTimeout(() => moveDrag({clientX:x,clientY:y},true),240);
@@ -916,7 +1009,13 @@
   $("foods").addEventListener("click", event => {
     if (ignoreClick && event.detail) return;
     const button = event.target.closest("[data-edit]");
-    if (button) openEdit(button.dataset.edit);
+    if (!button) return;
+    const id = button.dataset.edit;
+    if (!selectedEntries.size && !event.target.closest(".food-art")) return openEdit(id);
+    dismissToast();
+    if (selectedEntries.has(id)) selectedEntries.delete(id);
+    else selectedEntries.add(id);
+    updateDiarySelection();
   });
   function dismissOnBackdrop(sheet) {
     let startedOutside = false;
