@@ -6,9 +6,7 @@ On iPhone, open in Safari, tap Share → Add to Home Screen, then launch from th
 
 Search for `3 eggs` or `1 cup rice`. Tap the calorie ring to adjust targets, or any nutrient to see its sources.
 
-For packaged foods, enter a product name and tap **Brands**, or scan a UPC/EAN barcode. A typed barcode also works with Return. These lookups send only the requested search text or code to [Open Food Facts](https://world.openfoodfacts.org/data) (ODbL). Camera frames are decoded on-device. Check the serving against the label before logging. Logged products are available in local search offline.
-
-`barcode.js` is a lazy-loaded esbuild bundle of the UPC/EAN reader, RGB luminance source, binary bitmap and hybrid binarizer from `@zxing/library` 0.23.0, licensed under [Apache 2.0](ZXing-LICENSE.txt).
+Search checks local foods first. When no local food matches, Sprig automatically sends the search text or typed product code to [Open Food Facts](https://world.openfoodfacts.org/data) (ODbL) after a short pause. Logged products are available in local search offline.
 
 ## Development
 

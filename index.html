@@ -133,11 +133,7 @@
   .search-wrap input { padding: 0; min-width: 0; width: 100%; min-height: 46px; border: 0; outline: none; background: transparent; color: var(--ink); font-size: 16px; }
   .search-line { display:flex; align-items:center; gap:10px; }
   .search-line .search-wrap { flex:1; min-width:0; }
-  #scan { color:var(--forest); background:#edf0e6; }
-  #scanner video { width:100%; max-height:45dvh; object-fit:cover; border-radius:12px; display:block; }
-  #scanner button.text-button { margin-top:12px; width:100%; }
   .credit { display:block; color:var(--muted); font-size:11px; padding:10px 0; }
-  #brands { padding-inline:8px; }
   select, .field input { border: 1px solid #deded1; border-radius: 9px; min-height: 42px; padding: 6px 9px; color: var(--ink); background: #fffdf8; font-size: 16px; }
   .recents-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 13px; }
   .text-button { border: 0; background: #edf0e6; color: var(--forest); padding: 7px 10px; min-height: 36px; border-radius: 8px; font-size: 13px; font-weight: 720; }
@@ -234,13 +230,11 @@
     <h2 id="sheet-title" class="sr-only">Add food</h2>
     <div class="search-line">
       <label class="search-wrap"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="search" type="search" autocomplete="off" placeholder="Search foods" aria-label="Search foods"></label>
-      <button id="scan" class="icon-button" aria-label="Scan barcode" title="Scan barcode"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h4m10 0h4v4m0 8v4h-4M7 20H3v-4M7 8v8m3-8v8m4-8v8m3-8v8"/></svg></button>
       <button id="close-sheet" class="icon-button" type="button" aria-label="Close add food"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div class="recents-head">
       <select id="meal-picker" aria-label="Meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snacks</option></select>
       <h3 id="results-title" class="sr-only">Recent foods</h3>
-      <button id="brands" class="text-button" type="button" hidden>Brands</button>
       <button id="custom-toggle" class="text-button" type="button" aria-expanded="false" aria-controls="custom-form">+ Custom</button>
     </div>
     <div id="results" aria-labelledby="results-title"></div>
@@ -259,12 +253,6 @@
       <button type="submit" class="primary" style="margin-top:14px">Add</button>
     </form>
   </footer>
-  <dialog id="scanner" aria-labelledby="scan-title">
-    <div class="sheet-head"><h2 id="scan-title">Scan barcode</h2><button id="close-scan" class="icon-button" aria-label="Close scanner"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <video id="camera" muted playsinline></video>
-    <p class="details" id="scan-status" role="status"></p>
-    <button class="text-button" id="type-code">Enter barcode</button>
-  </dialog>
   <dialog id="targets" aria-labelledby="targets-title">
     <div class="sheet-head"><h2 id="targets-title">Daily targets</h2><button class="icon-button" id="close-targets" aria-label="Close targets"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <form id="targets-form">
@@ -557,15 +545,17 @@
   let shownFoods = [];
   let loading = true;
   let library = [];
-  let requestController, showingBrands = false;
+  let requestController, searchTimer, showingBrands = false;
+  function stopSearch() {
+    clearTimeout(searchTimer);
+    requestController?.abort();
+    showingBrands = false;
+  }
   const credit = `<a class="credit" target="_blank" rel="noopener noreferrer" href="https://world.openfoodfacts.org/data">Open Food Facts · ODbL</a>`;
   const newId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   function renderResults() {
-    requestController?.abort();
-    showingBrands = false;
+    stopSearch();
     const query = search.value.trim();
-    $("brands").hidden = query.length < 2;
-    $("brands").textContent = productCode(query) ? "Look up" : "Brands";
     const recent = state.recent.length;
     $("results-title").textContent = query ? "" : recent ? "Recent" : "Common";
     shownFoods = productCode(query) ? library.filter(f => f.id === "off-"+normalizeCode(query)).map(food => ({food,portion:food.lastAmount ?? 1}))
@@ -573,7 +563,12 @@
       ? state.recent.slice(0,15).map(food => ({food, portion:food.lastAmount ?? 1}))
       : [...staples.keys()].slice(0,8).map(id => catalog.find(row => row.id === `usda-${id}`)).filter(Boolean)
           .map(row => {const food = expand(row); return {food,portion:food.unit === "g" ? 100 : 1};});
-    drawResults(productCode(query) ? "Press Return to look up this barcode." : loading ? "Loading foods…" : !catalog.length ? "USDA data unavailable. Reconnect and reload." : "No local match. Try Brands.");
+    if (!shownFoods.length && !loading && query.length >= 2 && (productCode(query) || /\p{L}/u.test(query))) {
+      drawResults("Searching…");
+      searchTimer = setTimeout(searchBrands,600);
+      return;
+    }
+    drawResults(loading ? "Loading foods…" : !catalog.length ? "USDA data unavailable. Reconnect and reload." : "No local match.");
   }
   function drawResults(empty) {
     const rows = shownFoods.length ? shownFoods.map(({food,portion}, i) => `
@@ -588,12 +583,11 @@
   }
   async function searchBrands() {
     const query = search.value.trim();
-    if (query.length < 2) return;
-    requestController?.abort();
+    if (query.length < 2 || loading || shownFoods.length) return;
+    stopSearch();
     requestController = new AbortController();
     const {signal} = requestController;
     showingBrands = true;
-    $("brands").textContent = "Local";
     $("results-title").textContent = "Open Food Facts";
     shownFoods = [];
     drawResults("Searching…");
@@ -607,8 +601,7 @@
       const parsed = parseSearch(query);
       const code = productCode(query);
       const measured = !code && parsed.unit && parsed.terms.length;
-      const saved = code && library.find(f => f.id === "off-"+normalizeCode(query));
-      const products = saved ? [saved] : await findProducts(measured ? parsed.name : query,signal);
+      const products = await findProducts(measured ? parsed.name : query,signal);
       if (signal.aborted) return;
       shownFoods = products.flatMap(food => {
         if (measured) {
@@ -623,52 +616,13 @@
       if (!signal.aborted) drawResults(error.message === "limit" ? "Search limit reached. Try again in a minute." : "Open Food Facts unavailable. Try again or search locally.");
     } finally { clearTimeout(timeout); }
   }
-  $("brands").onclick = () => showingBrands ? renderResults() : searchBrands();
-  const scanner = $("scanner");
-  let camera;
-  function stopCamera() { camera?.abort(); }
-  dismissOnBackdrop(scanner);
-  scanner.onclose = stopCamera;
-  $("close-scan").onclick = () => scanner.close();
-  document.addEventListener("visibilitychange", () => { if (document.hidden && scanner.open) scanner.close(); });
-  $("type-code").onclick = () => {
-    scanner.close();
-    openSheet();
-    showCustom(false);
-    search.focus();
-    search.select();
-  };
-  $("scan").onclick = async () => {
-    stopCamera();
-    camera = new AbortController();
-    const {signal} = camera;
-    $("camera").hidden = false;
-    $("scan-status").textContent = "Center the barcode horizontally.";
-    scanner.showModal();
-    try {
-      await startScanner($("camera"),signal,code => {
-        stopCamera();
-        scanner.close();
-        openSheet();
-        search.value = code;
-        showCustom(false);
-        searchBrands();
-      });
-    } catch {
-      if (signal.aborted) return;
-      stopCamera();
-      $("camera").hidden = true;
-      $("scan-status").textContent = "Camera unavailable. Enter the barcode instead.";
-    }
-  };
   function showCustom(show) {
     $("custom-toggle").setAttribute("aria-expanded", String(show));
     $("custom-toggle").textContent = show ? "Back" : "+ Custom";
     $("custom-form").hidden = !show;
     $("results").hidden = show;
     if (show) {
-      requestController?.abort();
-      $("brands").hidden = true;
+      stopSearch();
       $("results-title").textContent = "Custom";
     }
     else renderResults();
@@ -699,8 +653,7 @@
     dock.scrollTop = 0;
   }
   function closeSheet() {
-    requestController?.abort();
-    showingBrands = false;
+    stopSearch();
     dock.classList.remove("expanded");
     $("grip").setAttribute("aria-expanded","false");
     $("shade").hidden = true;

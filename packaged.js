@@ -63,37 +63,3 @@ async function findProducts(text, signal) {
   productCache.set(query,results);
   return results;
 }
-
-// Scan a narrow strip in the center of the frame. Images never leave the device.
-async function startScanner(video, signal, onCode) {
-  const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280}},audio:false});
-  const stop = () => {
-    stream.getTracks().forEach(track => track.stop());
-    if (video.srcObject === stream) video.srcObject = null;
-  };
-  if (signal.aborted) return stop();
-  signal.addEventListener("abort",stop,{once:true});
-  video.srcObject = stream;
-  await video.play();
-  const {Reader, Source, Bitmap, Binarizer} = await import("./barcode.js");
-  const reader = new Reader();
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d",{willReadFrequently:true});
-  canvas.width = Math.min(1280,video.videoWidth);
-  canvas.height = 80;
-  const height = canvas.height * video.videoWidth / canvas.width;
-  let last;
-  function scan() {
-    if (signal.aborted) return;
-    ctx.drawImage(video,0,(video.videoHeight-height)/2,video.videoWidth,height,0,0,canvas.width,canvas.height);
-    const pixels = ctx.getImageData(0,0,canvas.width,canvas.height).data;
-    const source = new Source(new Int32Array(pixels.buffer),canvas.width,canvas.height);
-    let code;
-    try { code = reader.decode(new Bitmap(new Binarizer(source))).getText(); }
-    catch { /* No barcode in this frame. */ }
-    if (code && code === last && productCode(code)) return onCode(code);
-    last = code;
-    setTimeout(scan,140);
-  }
-  scan();
-}
