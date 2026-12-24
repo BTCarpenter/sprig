@@ -6,6 +6,8 @@ On iPhone, open in Safari, tap Share → Add to Home Screen, then launch from th
 
 Search for `3 eggs` or `1 cup rice`. Tap the calorie ring to adjust targets, or any nutrient to see its sources.
 
+Search checks local foods first. When no local food matches, Sprig automatically sends the search text or typed product code to [Open Food Facts](https://world.openfoodfacts.org/data) (ODbL) after a short pause. Logged products are available in local search offline.
+
 ## Development
 
 Run `python3 -m http.server 8147 --bind 127.0.0.1` in this directory and visit `http://127.0.0.1:8147/?live`. No build step. Increment the shell version in `sw.js` when updating offline assets.

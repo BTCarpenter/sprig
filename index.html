@@ -104,14 +104,21 @@
   .empty-meal.drop-zone { background:var(--forest); color:white; }
   #edit-meal { margin-bottom:12px; width:100%; }
   .row-arrow { width: 13px; height: 13px; color: var(--muted); }
-  .dock { position:fixed; z-index:4; bottom:var(--sheet-bottom,0px); left:50%; transform:translate(-50%,var(--pull,0px)); width:min(100%,var(--shell)); padding:0 24px calc(15px + env(safe-area-inset-bottom)); background:var(--paper); border-radius:22px 22px 0 0; max-height:min(var(--sheet-max,88dvh),720px); overflow:auto; overscroll-behavior:contain; }
-  .dock.expanded { box-shadow:0 -12px 45px #1e2c1f22; }
+  .dock { position:fixed; z-index:4; bottom:0; left:50%; transform:translate(-50%,var(--pull,0px)); width:min(100%,var(--shell)); padding:0 24px calc(15px + env(safe-area-inset-bottom)); background:var(--paper); border-radius:22px 22px 0 0; overflow:hidden; }
+  .dock.expanded { display:flex; flex-direction:column; top:calc(var(--viewport-top,0px) + max(10svh,env(safe-area-inset-top))); bottom:var(--sheet-bottom,0px); box-shadow:0 -12px 45px #1e2c1f22; }
+  .dock.expanded :is(.grip,.search-line,.recents-head) { flex:none; }
+  .dock.expanded :is(#results,#custom-form) { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+  .dock.expanded .recents-head { margin-bottom:6px; }
+  @media (max-height:500px) {
+    .dock.expanded { top:calc(var(--viewport-top,0px) + env(safe-area-inset-top)); padding-bottom:4px; }
+    .dock.expanded .recents-head { margin-block:4px; }
+  }
   .dock:not(.expanded) :is(#close-sheet,.recents-head,#results,#custom-form) { display:none; }
   .grip { display:grid; place-items:center; width:100%; height:24px; border:0; background:none; cursor:grab; touch-action:none; }
   .grip::after { content:""; width:34px; height:4px; background:#d2d2c6; border-radius:3px; }
   .dock:not(.expanded) .search-line { touch-action:none; }
   #shade { position:fixed; inset:0; background:#1d281e66; z-index:3; }
-  body:has(.dock.expanded) { overflow:hidden; }
+  html:has(.dock.expanded), body:has(.dock.expanded) { overflow:hidden; overscroll-behavior:none; }
   @media (prefers-reduced-motion:no-preference) { .dock:not(.pulling) { transition:transform .16s ease-out; } }
   .primary { display: flex; width: 100%; justify-content: center; align-items: center; gap: 9px; background: var(--forest); color: white; border: 1px solid transparent; border-radius: 14px; min-height: 50px; padding: 8px 12px; font-size: 15px; font-weight: 690; }
   .primary:hover { background: var(--forest-dark); }
@@ -133,6 +140,7 @@
   .search-wrap input { padding: 0; min-width: 0; width: 100%; min-height: 46px; border: 0; outline: none; background: transparent; color: var(--ink); font-size: 16px; }
   .search-line { display:flex; align-items:center; gap:10px; }
   .search-line .search-wrap { flex:1; min-width:0; }
+  .credit { display:block; color:var(--muted); font-size:11px; padding:10px 0; }
   select, .field input { border: 1px solid #deded1; border-radius: 9px; min-height: 42px; padding: 6px 9px; color: var(--ink); background: #fffdf8; font-size: 16px; }
   .recents-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 13px; }
   .text-button { border: 0; background: #edf0e6; color: var(--forest); padding: 7px 10px; min-height: 36px; border-radius: 8px; font-size: 13px; font-weight: 720; }
@@ -156,7 +164,6 @@
   .result { display:flex; align-items:center; border-top:1px solid var(--line); }
   .result button { border:0; }
   .result .quick-plus { width:40px; height:40px; margin-left:5px; }
-  #results { max-height:min(42dvh,390px); overflow:auto; }
   .details { font-size:12px; color:var(--muted); margin-top:12px; }
   .details summary { cursor:pointer; padding:6px 0; color:var(--forest); }
   .nutrients { display:grid; grid-template-columns:1fr auto; gap:7px; margin:10px 0; }
@@ -294,6 +301,7 @@
   }
 </script>
 <script src="catalog.js"></script>
+<script src="packaged.js"></script>
 <script>
 (async () => {
   "use strict";
@@ -365,7 +373,8 @@
     const n = portionFormat.format(portion);
     if (!food.units) return (portion === 1 ? "" : `${n} × `) + food.serving;
     const label = food.unit.replace(/\s*\(.*/, "");
-    return `${n} ${label}` + (label === "g" ? "" : ` · ${portionFormat.format(weight(food)*portion)} g`);
+    const base = food.base || "g";
+    return `${n} ${label}` + (label === base ? "" : ` · ${portionFormat.format(weight(food)*portion)} ${base}`);
   }
   const foodCopy = (food, portion = 1) => `<span class="food-copy"><strong>${escapeHTML(food.name)}</strong><small>${escapeHTML(serving(food,portion))}</small></span><span class="energy">${number(kcal(food, portion))} <small>kcal</small></span>`;
   function nutrients(items) {
@@ -542,31 +551,86 @@
   let shownFoods = [];
   let loading = true;
   let library = [];
+  let requestController, searchTimer, showingBrands = false;
+  function stopSearch() {
+    clearTimeout(searchTimer);
+    requestController?.abort();
+    showingBrands = false;
+  }
+  const credit = `<a class="credit" target="_blank" rel="noopener noreferrer" href="https://world.openfoodfacts.org/data">Open Food Facts · ODbL</a>`;
   const newId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   function renderResults() {
+    stopSearch();
     const query = search.value.trim();
     const recent = state.recent.length;
     $("results-title").textContent = query ? "" : recent ? "Recent" : "Common";
-    shownFoods = query ? lookup(query,library) : recent
+    shownFoods = productCode(query) ? library.filter(f => f.id === "off-"+normalizeCode(query)).map(food => ({food,portion:food.lastAmount ?? 1}))
+      : query ? lookup(query,library) : recent
       ? state.recent.slice(0,15).map(food => ({food, portion:food.lastAmount ?? 1}))
       : [...staples.keys()].slice(0,8).map(id => catalog.find(row => row.id === `usda-${id}`)).filter(Boolean)
           .map(row => {const food = expand(row); return {food,portion:food.unit === "g" ? 100 : 1};});
-    const empty = loading ? "Loading foods…" : !catalog.length ? "USDA data unavailable. Reconnect and reload." : "No matching food or measure. Try the name alone.";
-    $("results").innerHTML = shownFoods.length ? shownFoods.map(({food,portion}, i) => `
+    if (!shownFoods.length && !loading && query.length >= 2 && (productCode(query) || /\p{L}/u.test(query))) {
+      drawResults("Searching…");
+      searchTimer = setTimeout(searchBrands,600);
+      return;
+    }
+    drawResults(loading ? "Loading foods…" : !catalog.length ? "USDA data unavailable. Reconnect and reload." : "No local match.");
+  }
+  function drawResults(empty) {
+    const rows = shownFoods.length ? shownFoods.map(({food,portion}, i) => `
       <div class="result" data-result="${i}">
         <button type="button" class="food-row quick-add" aria-label="Choose portion for ${escapeHTML(food.name)}">
           ${tile(food)}${foodCopy(food,portion)}
         </button>
         <button type="button" class="quick-plus" aria-label="Add ${escapeHTML(food.name)}, ${kcal(food,portion)} kcal">${icon("plus")}</button>
       </div>`).join("") : `<p class="no-results">${empty}</p>`;
+    $("results").innerHTML = (showingBrands || shownFoods.some(r => r.food.id.startsWith("off-")) ? credit : "") + rows;
     $("results").scrollTop = 0;
+  }
+  async function searchBrands() {
+    const query = search.value.trim();
+    if (query.length < 2 || loading || shownFoods.length) return;
+    stopSearch();
+    requestController = new AbortController();
+    const {signal} = requestController;
+    showingBrands = true;
+    $("results-title").textContent = "Open Food Facts";
+    shownFoods = [];
+    drawResults("Searching…");
+    const timeout = setTimeout(() => {
+      if (!signal.aborted) {
+        requestController.abort();
+        drawResults("Search timed out. Try again.");
+      }
+    },12000);
+    try {
+      const parsed = parseSearch(query);
+      const code = productCode(query);
+      const measured = !code && parsed.unit && parsed.terms.length;
+      const products = await findProducts(measured ? parsed.name : query,signal);
+      if (signal.aborted) return;
+      shownFoods = products.flatMap(food => {
+        if (measured) {
+          const match = food.units.find(([name]) => unitKey(name) === parsed.unit);
+          if (!match || !(parsed.amount >= .001 && parsed.amount <= 99999)) return [];
+          return [{food:{...food,unit:match[0]},portion:parsed.amount}];
+        }
+        return [{food,portion:food.lastAmount ?? (food.unit === "serving" ? 1 : 100)}];
+      });
+      drawResults(products.length && !shownFoods.length ? "Try the product name without a measure." : "No product with nutrition data found.");
+    } catch (error) {
+      if (!signal.aborted) drawResults(error.message === "limit" ? "Search limit reached. Try again in a minute." : "Open Food Facts unavailable. Try again or search locally.");
+    } finally { clearTimeout(timeout); }
   }
   function showCustom(show) {
     $("custom-toggle").setAttribute("aria-expanded", String(show));
     $("custom-toggle").textContent = show ? "Back" : "+ Custom";
     $("custom-form").hidden = !show;
     $("results").hidden = show;
-    if (show) $("results-title").textContent = "Custom";
+    if (show) {
+      stopSearch();
+      $("results-title").textContent = "Custom";
+    }
     else renderResults();
     if (show) {
       if (!$("custom-name").value) $("custom-name").value = search.value.trim();
@@ -595,11 +659,12 @@
     dock.scrollTop = 0;
   }
   function closeSheet() {
+    stopSearch();
+    if (dock.contains(document.activeElement)) document.activeElement.blur();
     dock.classList.remove("expanded");
     $("grip").setAttribute("aria-expanded","false");
     $("shade").hidden = true;
     document.querySelector(".app").inert = false;
-    if (dock.contains(document.activeElement)) document.activeElement.blur();
     search.value = "";
   }
   function restoreRow(id) {
@@ -645,7 +710,7 @@
   $("shade").addEventListener("click",closeSheet);
   $("close-sheet").addEventListener("click",closeSheet);
   window.addEventListener("keydown",event => {
-    if (event.key === "Escape" && !editSheet.open && dock.classList.contains("expanded")) closeSheet();
+    if (event.key === "Escape" && !document.querySelector("dialog[open]") && dock.classList.contains("expanded")) closeSheet();
   });
   let pull;
   // A synthesized tap can land on a result after the sheet moves up.
@@ -686,6 +751,8 @@
     } else if (grip) {
       expanded ? closeSheet() : openSheet();
     } else {
+      // Place the input above the keyboard before iOS chooses a scroll target.
+      openSheet();
       search.focus({preventScroll:true});
     }
   }
@@ -791,9 +858,10 @@
     renderResults();
   });
   search.addEventListener("keydown", event => {
-    if (event.key === "Enter" && !event.isComposing && search.value.trim() && shownFoods.length) {
+    if (event.key === "Enter" && !event.isComposing && search.value.trim()) {
       event.preventDefault();
-      add(shownFoods[0].food,shownFoods[0].portion);
+      if (shownFoods.length) add(shownFoods[0].food,shownFoods[0].portion);
+      else if (!showingBrands && productCode(search.value.trim())) searchBrands();
     }
   });
   $("results").addEventListener("click", event => {
@@ -834,11 +902,13 @@
     const root = document.documentElement;
     const keyboardInset = Math.max(0, root.clientHeight - viewport.height);
     const fit = viewport.scale === 1 && keyboardInset > 80;
+    root.style.setProperty("--viewport-top", fit ? `${viewport.offsetTop}px` : "0px");
     root.style.setProperty("--sheet-bottom", fit ? `${Math.max(0, keyboardInset - viewport.offsetTop)}px` : "0px");
     root.style.setProperty("--sheet-max", fit ? `${viewport.height * 0.96}px` : "88dvh");
   }
   viewport?.addEventListener("resize", fitSheetsToViewport);
   viewport?.addEventListener("scroll", fitSheetsToViewport);
+  fitSheetsToViewport();
   let editing;
   function openEdit(id, pending) {
     const item = pending || entries().find(item => item.entryId === id);
@@ -864,10 +934,12 @@
     $("portion-down").disabled = validPortion <= 0.001;
     $("portion-up").disabled = validPortion >= 99999;
     const source = food.id.match(/^usda-(\d+)$/);
+    const product = food.id.match(/^off-(\d+)$/);
     const more = $("edit-info").querySelector("details")?.open;
     const macros = macroGoals.map(({key,label}) => `${label} ${food[key] == null ? "—" : portionFormat.format(food[key]*scale(food,validPortion))+" g"}`).join(" · ");
     $("edit-info").innerHTML = `${macros}<details ${more?"open":""}><summary>Nutrient details</summary>${nutrients([{food,portion:validPortion}])}
-      ${source ? `<a target="_blank" rel="noopener" href="https://fdc.nal.usda.gov/food-details/${source[1]}/nutrients">USDA SR Legacy · ${source[1]}</a>` : ""}</details>`;
+      ${source ? `<a target="_blank" rel="noopener" href="https://fdc.nal.usda.gov/food-details/${source[1]}/nutrients">USDA SR Legacy · ${source[1]}</a>` : ""}
+      ${product ? `<a target="_blank" rel="noopener noreferrer" href="https://world.openfoodfacts.org/product/${product[1]}">Open Food Facts · ${product[1]}</a>` : ""}</details>`;
   }
   function bumpPortion(change) {
     const current = portionInput.validity.valid ? portionInput.valueAsNumber : (editing.portion ?? 1);
@@ -922,7 +994,7 @@
   render();
   loadFoods().catch(console.error).finally(() => {
     loading = false;
-    if (dock.classList.contains("expanded") && $("custom-form").hidden) renderResults();
+    if (dock.classList.contains("expanded") && $("custom-form").hidden && !showingBrands) renderResults();
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(console.error);
   });
 })();

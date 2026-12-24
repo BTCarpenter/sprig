@@ -60,9 +60,9 @@ function parseSearch(input) {
   const [a,b = 1] = numeric.split("/").map(Number);
   const amount = Number(whole || 0) + a / b;
   const unit = /^fl oz\b/.test(rest) ? "fl oz" : unitKey(rest);
-  const measured = /^(g|kg|oz|fl oz|lb|cup|tbsp|tsp|slice|piece|serving|large|medium|small)$/.test(unit);
-  const terms = words(measured ? rest.replace(/^(fl oz|\S+)\s*(of\s+)?/, "") : rest);
-  return {amount, unit: measured ? unit : null, terms};
+  const measured = /^(g|kg|oz|fl oz|ml|lb|cup|tbsp|tsp|slice|piece|serving|large|medium|small)$/.test(unit);
+  const name = measured ? rest.replace(/^(fl oz|\S+)\s*(of\s+)?/, "") : rest;
+  return {amount, unit: measured ? unit : null, terms:words(name), name};
 }
 
 let catalog = [], nutrientKeys = [];
