@@ -133,6 +133,11 @@
   .search-wrap input { padding: 0; min-width: 0; width: 100%; min-height: 46px; border: 0; outline: none; background: transparent; color: var(--ink); font-size: 16px; }
   .search-line { display:flex; align-items:center; gap:10px; }
   .search-line .search-wrap { flex:1; min-width:0; }
+  #scan { color:var(--forest); background:#edf0e6; }
+  #scanner video { width:100%; max-height:45dvh; object-fit:cover; border-radius:12px; display:block; }
+  #scanner button.text-button { margin-top:12px; width:100%; }
+  .credit { display:block; color:var(--muted); font-size:11px; padding:10px 0; }
+  #brands { padding-inline:8px; }
   select, .field input { border: 1px solid #deded1; border-radius: 9px; min-height: 42px; padding: 6px 9px; color: var(--ink); background: #fffdf8; font-size: 16px; }
   .recents-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 13px; }
   .text-button { border: 0; background: #edf0e6; color: var(--forest); padding: 7px 10px; min-height: 36px; border-radius: 8px; font-size: 13px; font-weight: 720; }
@@ -229,11 +234,13 @@
     <h2 id="sheet-title" class="sr-only">Add food</h2>
     <div class="search-line">
       <label class="search-wrap"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="search" type="search" autocomplete="off" placeholder="Search foods" aria-label="Search foods"></label>
+      <button id="scan" class="icon-button" aria-label="Scan barcode" title="Scan barcode"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h4m10 0h4v4m0 8v4h-4M7 20H3v-4M7 8v8m3-8v8m4-8v8m3-8v8"/></svg></button>
       <button id="close-sheet" class="icon-button" type="button" aria-label="Close add food"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div class="recents-head">
       <select id="meal-picker" aria-label="Meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snacks</option></select>
       <h3 id="results-title" class="sr-only">Recent foods</h3>
+      <button id="brands" class="text-button" type="button" hidden>Brands</button>
       <button id="custom-toggle" class="text-button" type="button" aria-expanded="false" aria-controls="custom-form">+ Custom</button>
     </div>
     <div id="results" aria-labelledby="results-title"></div>
@@ -252,6 +259,12 @@
       <button type="submit" class="primary" style="margin-top:14px">Add</button>
     </form>
   </footer>
+  <dialog id="scanner" aria-labelledby="scan-title">
+    <div class="sheet-head"><h2 id="scan-title">Scan barcode</h2><button id="close-scan" class="icon-button" aria-label="Close scanner"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <video id="camera" muted playsinline></video>
+    <p class="details" id="scan-status" role="status"></p>
+    <button class="text-button" id="type-code">Enter barcode</button>
+  </dialog>
   <dialog id="targets" aria-labelledby="targets-title">
     <div class="sheet-head"><h2 id="targets-title">Daily targets</h2><button class="icon-button" id="close-targets" aria-label="Close targets"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <form id="targets-form">
@@ -294,6 +307,7 @@
   }
 </script>
 <script src="catalog.js"></script>
+<script src="packaged.js"></script>
 <script>
 (async () => {
   "use strict";
@@ -365,7 +379,8 @@
     const n = portionFormat.format(portion);
     if (!food.units) return (portion === 1 ? "" : `${n} × `) + food.serving;
     const label = food.unit.replace(/\s*\(.*/, "");
-    return `${n} ${label}` + (label === "g" ? "" : ` · ${portionFormat.format(weight(food)*portion)} g`);
+    const base = food.base || "g";
+    return `${n} ${label}` + (label === base ? "" : ` · ${portionFormat.format(weight(food)*portion)} ${base}`);
   }
   const foodCopy = (food, portion = 1) => `<span class="food-copy"><strong>${escapeHTML(food.name)}</strong><small>${escapeHTML(serving(food,portion))}</small></span><span class="energy">${number(kcal(food, portion))} <small>kcal</small></span>`;
   function nutrients(items) {
@@ -542,31 +557,120 @@
   let shownFoods = [];
   let loading = true;
   let library = [];
+  let requestController, showingBrands = false;
+  const credit = `<a class="credit" target="_blank" rel="noopener noreferrer" href="https://world.openfoodfacts.org/data">Open Food Facts · ODbL</a>`;
   const newId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   function renderResults() {
+    requestController?.abort();
+    showingBrands = false;
     const query = search.value.trim();
+    $("brands").hidden = query.length < 2;
+    $("brands").textContent = productCode(query) ? "Look up" : "Brands";
     const recent = state.recent.length;
     $("results-title").textContent = query ? "" : recent ? "Recent" : "Common";
-    shownFoods = query ? lookup(query,library) : recent
+    shownFoods = productCode(query) ? library.filter(f => f.id === "off-"+normalizeCode(query)).map(food => ({food,portion:food.lastAmount ?? 1}))
+      : query ? lookup(query,library) : recent
       ? state.recent.slice(0,15).map(food => ({food, portion:food.lastAmount ?? 1}))
       : [...staples.keys()].slice(0,8).map(id => catalog.find(row => row.id === `usda-${id}`)).filter(Boolean)
           .map(row => {const food = expand(row); return {food,portion:food.unit === "g" ? 100 : 1};});
-    const empty = loading ? "Loading foods…" : !catalog.length ? "USDA data unavailable. Reconnect and reload." : "No matching food or measure. Try the name alone.";
-    $("results").innerHTML = shownFoods.length ? shownFoods.map(({food,portion}, i) => `
+    drawResults(productCode(query) ? "Press Return to look up this barcode." : loading ? "Loading foods…" : !catalog.length ? "USDA data unavailable. Reconnect and reload." : "No local match. Try Brands.");
+  }
+  function drawResults(empty) {
+    const rows = shownFoods.length ? shownFoods.map(({food,portion}, i) => `
       <div class="result" data-result="${i}">
         <button type="button" class="food-row quick-add" aria-label="Choose portion for ${escapeHTML(food.name)}">
           ${tile(food)}${foodCopy(food,portion)}
         </button>
         <button type="button" class="quick-plus" aria-label="Add ${escapeHTML(food.name)}, ${kcal(food,portion)} kcal">${icon("plus")}</button>
       </div>`).join("") : `<p class="no-results">${empty}</p>`;
+    $("results").innerHTML = (showingBrands || shownFoods.some(r => r.food.id.startsWith("off-")) ? credit : "") + rows;
     $("results").scrollTop = 0;
   }
+  async function searchBrands() {
+    const query = search.value.trim();
+    if (query.length < 2) return;
+    requestController?.abort();
+    requestController = new AbortController();
+    const {signal} = requestController;
+    showingBrands = true;
+    $("brands").textContent = "Local";
+    $("results-title").textContent = "Open Food Facts";
+    shownFoods = [];
+    drawResults("Searching…");
+    const timeout = setTimeout(() => {
+      if (!signal.aborted) {
+        requestController.abort();
+        drawResults("Search timed out. Try again.");
+      }
+    },12000);
+    try {
+      const parsed = parseSearch(query);
+      const code = productCode(query);
+      const measured = !code && parsed.unit && parsed.terms.length;
+      const saved = code && library.find(f => f.id === "off-"+normalizeCode(query));
+      const products = saved ? [saved] : await findProducts(measured ? parsed.name : query,signal);
+      if (signal.aborted) return;
+      shownFoods = products.flatMap(food => {
+        if (measured) {
+          const match = food.units.find(([name]) => unitKey(name) === parsed.unit);
+          if (!match || !(parsed.amount >= .001 && parsed.amount <= 99999)) return [];
+          return [{food:{...food,unit:match[0]},portion:parsed.amount}];
+        }
+        return [{food,portion:food.lastAmount ?? (food.unit === "serving" ? 1 : 100)}];
+      });
+      drawResults(products.length && !shownFoods.length ? "Try the product name without a measure." : "No product with nutrition data found.");
+    } catch (error) {
+      if (!signal.aborted) drawResults(error.message === "limit" ? "Search limit reached. Try again in a minute." : "Open Food Facts unavailable. Try again or search locally.");
+    } finally { clearTimeout(timeout); }
+  }
+  $("brands").onclick = () => showingBrands ? renderResults() : searchBrands();
+  const scanner = $("scanner");
+  let camera;
+  function stopCamera() { camera?.abort(); }
+  dismissOnBackdrop(scanner);
+  scanner.onclose = stopCamera;
+  $("close-scan").onclick = () => scanner.close();
+  document.addEventListener("visibilitychange", () => { if (document.hidden && scanner.open) scanner.close(); });
+  $("type-code").onclick = () => {
+    scanner.close();
+    openSheet();
+    showCustom(false);
+    search.focus();
+    search.select();
+  };
+  $("scan").onclick = async () => {
+    stopCamera();
+    camera = new AbortController();
+    const {signal} = camera;
+    $("camera").hidden = false;
+    $("scan-status").textContent = "Center the barcode horizontally.";
+    scanner.showModal();
+    try {
+      await startScanner($("camera"),signal,code => {
+        stopCamera();
+        scanner.close();
+        openSheet();
+        search.value = code;
+        showCustom(false);
+        searchBrands();
+      });
+    } catch {
+      if (signal.aborted) return;
+      stopCamera();
+      $("camera").hidden = true;
+      $("scan-status").textContent = "Camera unavailable. Enter the barcode instead.";
+    }
+  };
   function showCustom(show) {
     $("custom-toggle").setAttribute("aria-expanded", String(show));
     $("custom-toggle").textContent = show ? "Back" : "+ Custom";
     $("custom-form").hidden = !show;
     $("results").hidden = show;
-    if (show) $("results-title").textContent = "Custom";
+    if (show) {
+      requestController?.abort();
+      $("brands").hidden = true;
+      $("results-title").textContent = "Custom";
+    }
     else renderResults();
     if (show) {
       if (!$("custom-name").value) $("custom-name").value = search.value.trim();
@@ -595,6 +699,8 @@
     dock.scrollTop = 0;
   }
   function closeSheet() {
+    requestController?.abort();
+    showingBrands = false;
     dock.classList.remove("expanded");
     $("grip").setAttribute("aria-expanded","false");
     $("shade").hidden = true;
@@ -645,7 +751,7 @@
   $("shade").addEventListener("click",closeSheet);
   $("close-sheet").addEventListener("click",closeSheet);
   window.addEventListener("keydown",event => {
-    if (event.key === "Escape" && !editSheet.open && dock.classList.contains("expanded")) closeSheet();
+    if (event.key === "Escape" && !document.querySelector("dialog[open]") && dock.classList.contains("expanded")) closeSheet();
   });
   let pull;
   // A synthesized tap can land on a result after the sheet moves up.
@@ -791,9 +897,10 @@
     renderResults();
   });
   search.addEventListener("keydown", event => {
-    if (event.key === "Enter" && !event.isComposing && search.value.trim() && shownFoods.length) {
+    if (event.key === "Enter" && !event.isComposing && search.value.trim()) {
       event.preventDefault();
-      add(shownFoods[0].food,shownFoods[0].portion);
+      if (shownFoods.length) add(shownFoods[0].food,shownFoods[0].portion);
+      else if (!showingBrands && productCode(search.value.trim())) searchBrands();
     }
   });
   $("results").addEventListener("click", event => {
@@ -864,10 +971,12 @@
     $("portion-down").disabled = validPortion <= 0.001;
     $("portion-up").disabled = validPortion >= 99999;
     const source = food.id.match(/^usda-(\d+)$/);
+    const product = food.id.match(/^off-(\d+)$/);
     const more = $("edit-info").querySelector("details")?.open;
     const macros = macroGoals.map(({key,label}) => `${label} ${food[key] == null ? "—" : portionFormat.format(food[key]*scale(food,validPortion))+" g"}`).join(" · ");
     $("edit-info").innerHTML = `${macros}<details ${more?"open":""}><summary>Nutrient details</summary>${nutrients([{food,portion:validPortion}])}
-      ${source ? `<a target="_blank" rel="noopener" href="https://fdc.nal.usda.gov/food-details/${source[1]}/nutrients">USDA SR Legacy · ${source[1]}</a>` : ""}</details>`;
+      ${source ? `<a target="_blank" rel="noopener" href="https://fdc.nal.usda.gov/food-details/${source[1]}/nutrients">USDA SR Legacy · ${source[1]}</a>` : ""}
+      ${product ? `<a target="_blank" rel="noopener noreferrer" href="https://world.openfoodfacts.org/product/${product[1]}">Open Food Facts · ${product[1]}</a>` : ""}</details>`;
   }
   function bumpPortion(change) {
     const current = portionInput.validity.valid ? portionInput.valueAsNumber : (editing.portion ?? 1);
@@ -922,7 +1031,7 @@
   render();
   loadFoods().catch(console.error).finally(() => {
     loading = false;
-    if (dock.classList.contains("expanded") && $("custom-form").hidden) renderResults();
+    if (dock.classList.contains("expanded") && $("custom-form").hidden && !showingBrands) renderResults();
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(console.error);
   });
 })();

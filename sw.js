@@ -1,6 +1,6 @@
-const shell = "sprig-shell-8";
+const shell = "sprig-shell-9";
 self.addEventListener("install", event => event.waitUntil(
-  caches.open(shell).then(cache => cache.addAll(["./","./index.html","./catalog.js","./manifest.webmanifest","./sprig.svg","./apple-touch-icon.png","./sprig-192.png","./sprig-512.png"]))
+  caches.open(shell).then(cache => cache.addAll(["./","./index.html","./catalog.js","./packaged.js","./manifest.webmanifest","./sprig.svg","./apple-touch-icon.png","./sprig-192.png","./sprig-512.png"]))
     .then(() => self.skipWaiting())
 ));
 self.addEventListener("activate", event => event.waitUntil((async () => {
