@@ -65,7 +65,10 @@
   .macros { display:grid; }
   .macro { display:flex; align-items:center; gap:9px; min-height:44px; text-align:left; background:none; border:0; border-radius:10px; padding:0; }
   .macro:active { background:var(--macro-track); }
-  #sources { inset:0; margin:auto; width:min(calc(100% - 32px),380px); max-height:70dvh; padding:18px; border:0; border-radius:20px; }
+  #sources { inset:0; margin:0; width:100%; height:100%; max-height:none; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; }
+  #sources[open] { display:grid; place-items:center; }
+  #source-backdrop { position:absolute; inset:0; width:100%; height:100%; border:0; background:transparent; touch-action:manipulation; }
+  #source-panel { position:relative; width:min(calc(100% - 32px),380px); max-height:70dvh; overflow:auto; overscroll-behavior:contain; padding:18px; border-radius:20px; background:var(--paper); box-shadow:0 12px 45px #1e2c1f22; }
   #sources .sheet-head { justify-content:flex-start; gap:10px; }
   #sources .sheet-head h2 { font-size:21px; }
   #sources .icon-button { margin-left:auto; }
@@ -323,12 +326,15 @@
     </form>
   </dialog>
   <dialog id="sources" aria-labelledby="source-title">
-    <div class="sheet-head">
-      <h2 id="source-title"></h2><span id="source-total"></span>
-      <button id="close-sources" class="icon-button" type="button" aria-label="Close nutrient sources"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    <button id="source-backdrop" type="button" tabindex="-1" aria-label="Dismiss nutrient sources"></button>
+    <div id="source-panel">
+      <div class="sheet-head">
+        <h2 id="source-title"></h2><span id="source-total"></span>
+        <button id="close-sources" class="icon-button" type="button" autofocus aria-label="Close nutrient sources"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <ul id="source-list"></ul>
+      <p class="details" id="source-note"></p>
     </div>
-    <ul id="source-list"></ul>
-    <p class="details" id="source-note"></p>
   </dialog>
   <dialog id="edit-sheet" aria-labelledby="edit-title">
     <div class="handle" aria-hidden="true"></div>
@@ -528,10 +534,10 @@
       </li>`).join("");
     $("source-note").textContent = missing ? `${missing} ${missing === 1 ? "entry lacks" : "entries lack"} ${label.toLowerCase()} data.` : !total ? "No sources logged." : "";
     sources.showModal();
-    sources.scrollTop = 0;
+    $("source-panel").scrollTop = 0;
   });
   $("close-sources").onclick = () => sources.close();
-  dismissOnBackdrop(sources);
+  $("source-backdrop").onclick = () => sources.close();
 
   const meals = Array.from($("meal-picker").options, option => option.value);
   $("edit-meal").replaceChildren(...meals.map(name => new Option(name,name)));
