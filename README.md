@@ -1,0 +1,13 @@
+# Sprig
+
+[Open Sprig](https://btcarpenter.github.io/sprig/) · A mobile food diary with local search and on-device storage.
+
+On iPhone, open in Safari, tap Share → Add to Home Screen, then launch from the new icon before logging food. Allow the catalog to load once online. Entries and targets are stored in IndexedDB and do not sync between devices or browser profiles. Clearing site data removes them.
+
+Search for `3 eggs` or `1 cup rice`. Tap the calorie ring to adjust targets, or any nutrient to see its sources.
+
+## Development
+
+Run `python3 -m http.server 8147 --bind 127.0.0.1` in this directory and visit `http://127.0.0.1:8147/?live`. No build step. Increment the shell version in `sw.js` when updating offline assets.
+
+The catalog uses USDA FoodData Central [SR Legacy](https://fdc.nal.usda.gov/download-datasets/). To regenerate it, download the CSV archive linked in `import_usda.py` and run `python3 import_usda.py path/to/archive.zip`.

@@ -1,0 +1,9 @@
+{
+  "name":"Sprig","short_name":"Sprig","start_url":"./","display":"standalone",
+  "background_color":"#fbf8ef","theme_color":"#fbf8ef",
+  "icons":[
+    {"src":"sprig-192.png","type":"image/png","sizes":"192x192"},
+    {"src":"sprig-512.png","type":"image/png","sizes":"512x512"},
+    {"src":"sprig.svg","type":"image/svg+xml","sizes":"any"}
+  ]
+}
