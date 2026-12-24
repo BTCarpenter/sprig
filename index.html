@@ -104,14 +104,21 @@
   .empty-meal.drop-zone { background:var(--forest); color:white; }
   #edit-meal { margin-bottom:12px; width:100%; }
   .row-arrow { width: 13px; height: 13px; color: var(--muted); }
-  .dock { position:fixed; z-index:4; bottom:var(--sheet-bottom,0px); left:50%; transform:translate(-50%,var(--pull,0px)); width:min(100%,var(--shell)); padding:0 24px calc(15px + env(safe-area-inset-bottom)); background:var(--paper); border-radius:22px 22px 0 0; max-height:min(var(--sheet-max,88dvh),720px); overflow:auto; overscroll-behavior:contain; }
-  .dock.expanded { box-shadow:0 -12px 45px #1e2c1f22; }
+  .dock { position:fixed; z-index:4; bottom:0; left:50%; transform:translate(-50%,var(--pull,0px)); width:min(100%,var(--shell)); padding:0 24px calc(15px + env(safe-area-inset-bottom)); background:var(--paper); border-radius:22px 22px 0 0; overflow:hidden; }
+  .dock.expanded { display:flex; flex-direction:column; top:calc(var(--viewport-top,0px) + max(10svh,env(safe-area-inset-top))); bottom:var(--sheet-bottom,0px); box-shadow:0 -12px 45px #1e2c1f22; }
+  .dock.expanded :is(.grip,.search-line,.recents-head) { flex:none; }
+  .dock.expanded :is(#results,#custom-form) { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+  .dock.expanded .recents-head { margin-bottom:6px; }
+  @media (max-height:500px) {
+    .dock.expanded { top:calc(var(--viewport-top,0px) + env(safe-area-inset-top)); padding-bottom:4px; }
+    .dock.expanded .recents-head { margin-block:4px; }
+  }
   .dock:not(.expanded) :is(#close-sheet,.recents-head,#results,#custom-form) { display:none; }
   .grip { display:grid; place-items:center; width:100%; height:24px; border:0; background:none; cursor:grab; touch-action:none; }
   .grip::after { content:""; width:34px; height:4px; background:#d2d2c6; border-radius:3px; }
   .dock:not(.expanded) .search-line { touch-action:none; }
   #shade { position:fixed; inset:0; background:#1d281e66; z-index:3; }
-  body:has(.dock.expanded) { overflow:hidden; }
+  html:has(.dock.expanded), body:has(.dock.expanded) { overflow:hidden; overscroll-behavior:none; }
   @media (prefers-reduced-motion:no-preference) { .dock:not(.pulling) { transition:transform .16s ease-out; } }
   .primary { display: flex; width: 100%; justify-content: center; align-items: center; gap: 9px; background: var(--forest); color: white; border: 1px solid transparent; border-radius: 14px; min-height: 50px; padding: 8px 12px; font-size: 15px; font-weight: 690; }
   .primary:hover { background: var(--forest-dark); }
@@ -157,7 +164,6 @@
   .result { display:flex; align-items:center; border-top:1px solid var(--line); }
   .result button { border:0; }
   .result .quick-plus { width:40px; height:40px; margin-left:5px; }
-  #results { max-height:min(42dvh,390px); overflow:auto; }
   .details { font-size:12px; color:var(--muted); margin-top:12px; }
   .details summary { cursor:pointer; padding:6px 0; color:var(--forest); }
   .nutrients { display:grid; grid-template-columns:1fr auto; gap:7px; margin:10px 0; }
@@ -654,11 +660,11 @@
   }
   function closeSheet() {
     stopSearch();
+    if (dock.contains(document.activeElement)) document.activeElement.blur();
     dock.classList.remove("expanded");
     $("grip").setAttribute("aria-expanded","false");
     $("shade").hidden = true;
     document.querySelector(".app").inert = false;
-    if (dock.contains(document.activeElement)) document.activeElement.blur();
     search.value = "";
   }
   function restoreRow(id) {
@@ -745,6 +751,8 @@
     } else if (grip) {
       expanded ? closeSheet() : openSheet();
     } else {
+      // Place the input above the keyboard before iOS chooses a scroll target.
+      openSheet();
       search.focus({preventScroll:true});
     }
   }
@@ -894,11 +902,13 @@
     const root = document.documentElement;
     const keyboardInset = Math.max(0, root.clientHeight - viewport.height);
     const fit = viewport.scale === 1 && keyboardInset > 80;
+    root.style.setProperty("--viewport-top", fit ? `${viewport.offsetTop}px` : "0px");
     root.style.setProperty("--sheet-bottom", fit ? `${Math.max(0, keyboardInset - viewport.offsetTop)}px` : "0px");
     root.style.setProperty("--sheet-max", fit ? `${viewport.height * 0.96}px` : "88dvh");
   }
   viewport?.addEventListener("resize", fitSheetsToViewport);
   viewport?.addEventListener("scroll", fitSheetsToViewport);
+  fitSheetsToViewport();
   let editing;
   function openEdit(id, pending) {
     const item = pending || entries().find(item => item.entryId === id);
