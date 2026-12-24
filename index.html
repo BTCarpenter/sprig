@@ -105,12 +105,12 @@
   #edit-meal { margin-bottom:12px; width:100%; }
   .row-arrow { width: 13px; height: 13px; color: var(--muted); }
   .dock { position:fixed; z-index:4; bottom:0; left:50%; transform:translate(-50%,var(--pull,0px)); width:min(100%,var(--shell)); padding:0 24px calc(15px + env(safe-area-inset-bottom)); background:var(--paper); border-radius:22px 22px 0 0; overflow:hidden; }
-  .dock.expanded { display:flex; flex-direction:column; top:calc(var(--viewport-top,0px) + max(10svh,env(safe-area-inset-top))); bottom:var(--sheet-bottom,0px); box-shadow:0 -12px 45px #1e2c1f22; }
+  .dock.expanded { display:flex; flex-direction:column; top:calc(var(--viewport-top,0px) + max(10svh,env(safe-area-inset-top))); padding-bottom:calc(var(--sheet-bottom,0px) + 15px + env(safe-area-inset-bottom)); box-shadow:0 -12px 45px #1e2c1f22; }
   .dock.expanded :is(.grip,.search-line,.recents-head) { flex:none; }
   .dock.expanded :is(#results,#custom-form) { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
   .dock.expanded .recents-head { margin-bottom:6px; }
   @media (max-height:500px) {
-    .dock.expanded { top:calc(var(--viewport-top,0px) + env(safe-area-inset-top)); padding-bottom:4px; }
+    .dock.expanded { top:calc(var(--viewport-top,0px) + env(safe-area-inset-top)); padding-bottom:calc(var(--sheet-bottom,0px) + 4px); }
     .dock.expanded .recents-head { margin-block:4px; }
   }
   .dock:not(.expanded) :is(#close-sheet,.recents-head,#results,#custom-form) { display:none; }
