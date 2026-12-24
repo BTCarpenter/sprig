@@ -96,6 +96,8 @@
   .logged-food:hover { background: #f5f4eb; }
   .logged-food { user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
   .logged-food .food-art { cursor:grab; touch-action:none; }
+  .logged-food .food-art svg { pointer-events:none; }
+  .food-list.dragging { overflow-anchor:none; }
   .drag-source { opacity:.3; }
   .drag-preview { position:fixed; z-index:5; pointer-events:none; background:#fffdf7; border:0; padding:8px; border-radius:12px; box-shadow:0 6px 24px #2035282b; }
   .drop-zone { background:#e5efdf; border-radius:8px; }
@@ -764,13 +766,39 @@
   let drag, ignoreClick = false;
   list.addEventListener("pointerdown", event => {
     const row = event.target.closest("[data-edit]");
-    if (!row || !event.isPrimary || event.button !== 0) return;
+    if (!row || !event.isPrimary || event.button !== 0 || event.pointerType === "touch") return;
     ignoreClick = false;
-    // Keep normal touch scrolling everywhere except the food icon.
-    if (event.pointerType === "touch" && !event.target.closest(".food-art")) return;
     row.setPointerCapture(event.pointerId);
     drag = {row, id:event.pointerId, x:event.clientX, y:event.clientY};
   });
+  // Touch events let iOS keep scrolling until a hold establishes drag intent.
+  list.addEventListener("touchstart", event => {
+    if (event.touches.length !== 1) return finishDrag(event);
+    const row = event.target.closest("[data-edit]");
+    if (!row) return;
+    ignoreClick = false;
+    const {clientX:x,clientY:y,identifier} = event.touches[0];
+    drag = {row,x,y,identifier,handle:!!event.target.closest(".food-art")};
+    drag.timer = setTimeout(() => moveDrag({clientX:x,clientY:y},true),240);
+  },{passive:true});
+  list.addEventListener("touchmove", event => {
+    const touch = event.touches[0];
+    if (!drag || touch?.identifier !== drag.identifier) return;
+    if (!drag.preview && !drag.handle) {
+      if (Math.hypot(touch.clientX-drag.x,touch.clientY-drag.y) > 7) finishDrag(event);
+      return;
+    }
+    if (event.cancelable) event.preventDefault();
+    moveDrag(touch);
+  },{passive:false});
+  list.addEventListener("touchend", event => {
+    if (!drag) return;
+    const touch = Array.from(event.changedTouches).find(t => t.identifier === drag.identifier);
+    if (!touch) return;
+    if (drag.preview && event.cancelable) event.preventDefault();
+    finishDrag(event,touch);
+  },{passive:false});
+  list.addEventListener("touchcancel",finishDrag);
   function pointAt(x,y) {
     const next = document.elementFromPoint(x,y)?.closest("[data-meal]")?.dataset.meal;
     if (next === drag.target) return;
@@ -791,9 +819,13 @@
   }
   list.addEventListener("pointermove", event => {
     if (event.pointerId !== drag?.id) return;
+    moveDrag(event);
+  });
+  function moveDrag(event,held = false) {
     const {row,x,y} = drag;
     if (!drag.preview) {
-      if (Math.hypot(event.clientX-x,event.clientY-y) < 7) return;
+      if (!held && Math.hypot(event.clientX-x,event.clientY-y) < 7) return;
+      clearTimeout(drag.timer);
       dismissToast();
       const rect = row.getBoundingClientRect();
       const preview = document.createElement("div");
@@ -808,16 +840,18 @@
       drag.frame = requestAnimationFrame(scrollDrag);
       ignoreClick = true;
     }
-    drag.preview.style.transform = `translate(${event.clientX-x}px,${event.clientY-y-18}px)`;
+    if (Math.hypot(event.clientX-x,event.clientY-y) >= 7) drag.moved = true;
+    drag.preview.style.transform = `translate(${event.clientX-x}px,${event.clientY-y-(drag.identifier != null ? 52 : 18)}px)`;
     drag.clientX = event.clientX;
     drag.clientY = event.clientY;
     pointAt(event.clientX,event.clientY);
-  });
-  function finishDrag(event) {
+  }
+  function finishDrag(event,point = event) {
     if (!drag || (event.pointerId != null && event.pointerId !== drag.id)) return;
     const {row,preview} = drag;
-    const meal = event.type === "pointerup" && preview
-      ? document.elementFromPoint(event.clientX,event.clientY)?.closest("[data-meal]")?.dataset.meal : null;
+    const meal = (event.type === "pointerup" || event.type === "touchend") && drag.moved
+      ? document.elementFromPoint(point.clientX,point.clientY)?.closest("[data-meal]")?.dataset.meal : null;
+    clearTimeout(drag.timer);
     cancelAnimationFrame(drag.frame);
     drag = null;
     if (!preview) return;
