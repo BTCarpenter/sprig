@@ -6,6 +6,10 @@ On iPhone, open in Safari, tap Share → Add to Home Screen, then launch from th
 
 Search for `3 eggs` or `1 cup rice`. Tap the calorie ring to adjust targets, or any nutrient to see its sources.
 
+Tap **+** to log a result immediately, or tap its name to adjust the portion. **Back** returns to the same spot in search. Tap a food icon to select several foods to add, or several diary entries to delete. **Undo** restores the whole batch.
+
+To change meals, hold a diary entry and drag it, or tap its name and choose a meal. A quick swipe scrolls, even over a food icon.
+
 Search checks local foods first. When no local food matches, Sprig automatically sends the search text or typed product code to [Open Food Facts](https://world.openfoodfacts.org/data) (ODbL) after a short pause. Logged products are available in local search offline.
 
 ## Development

@@ -13,41 +13,53 @@
   :root {
     color-scheme: light;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    color: #252820;
+    color: var(--ink);
     background: #e9eae2;
     --paper: #fbf8ef;
+    --surface: #fffdf7;
+    --field: #fffdf8;
+    --soft: #edf0e6;
+    --selected: #e5efdf;
+    --hover: #f3f3ea;
+    --field-line: #ced4c5;
     --ink: #252820;
     --muted: #66685e;
     --line: #e9e4d8;
     --forest: #28583f;
     --forest-dark: #204a34;
+    --on-forest: white;
+    --grip: #b8baac;
     --shell: 480px;
+    --safe-bottom: env(safe-area-inset-bottom,0px);
+    --search-height: max(48px, 1.6rem);
+    --dock-height: calc(44px + var(--search-height) + 15px + var(--safe-bottom));
   }
+  /* Use Dynamic Type on iOS and the browser's preferred text size elsewhere. */
+  @supports (-webkit-touch-callout: none) { :root { font: -apple-system-body; } }
   *, *::before, *::after { box-sizing: border-box; }
   body { margin: 0; }
   button, input, select { font: inherit; }
   button { color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  button:enabled:active:not(#source-backdrop) { opacity: .7; }
   button:disabled { opacity: .31; cursor: default; }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--forest); outline-offset: 3px; }
+  :is(button,input,select,summary,a):focus-visible { outline: 2px solid var(--forest); outline-offset: -2px; }
   h1, h2, h3, p { margin: 0; }
   [hidden] { display: none !important; }
   .symbols { display: none; }
   .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   .app { max-width: var(--shell); min-height: 100dvh; margin-inline: auto; background: var(--paper); box-shadow: 0 0 55px #24311a0b; }
-  .eyebrow { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .15em; text-transform: uppercase; }
-  main { padding: 14px 24px calc(110px + env(safe-area-inset-bottom)); }
-  .date-bar { display:flex; align-items:center; justify-content:space-between; margin:-6px 0 8px; color:var(--forest-dark); }
+  main { container:diary / inline-size; padding:calc(14px + env(safe-area-inset-top)) 24px calc(var(--dock-height) + 24px); }
+  .date-bar { display:flex; align-items:center; justify-content:space-between; margin:-6px 0 8px; color:var(--forest-dark); text-align:center; }
   .date-bar .icon { width:16px; height:16px; }
-  .date-bar label { position:relative; padding:12px; font-size:14px; font-weight:650; }
+  .date-bar label { position:relative; display:grid; place-items:center; min-height:44px; padding:6px 10px; font-size:.9375rem; font-weight:650; }
   .date-bar input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
   .date-bar label:focus-within { outline:2px solid var(--forest); border-radius:10px; }
-  .icon-button { width: 44px; height: 42px; display: grid; place-items: center; flex: none; border: 0; border-radius: 12px; background: transparent; }
-  .icon-button:not(:disabled):hover { background: #e9e9df; }
-  .overview { display:grid; grid-template-columns: 54% 1fr; align-items:center; gap:clamp(12px,5vw,24px); border-radius: 23px; background: #fffdf7; padding: 16px; }
-  .calorie-gauge { max-width:190px; justify-self:center; padding:0; border:none; border-radius:50%; background:none; }
-  #targets-form label { display:flex; align-items:center; gap:12px; margin:10px 0; font-size:14px; font-weight:600; }
-  #targets-form input { margin-left:auto; width:88px; min-height:44px; border:1px solid var(--line); border-radius:10px; font-size:16px; text-align:center; background:#fffdf8; appearance:textfield; }
-  #targets-form output { margin-left:auto; color:var(--muted); font-size:13px; font-weight:500; }
+  .icon-button { width: 44px; height: 44px; display: grid; place-items: center; flex: none; border: 0; border-radius: 12px; background: transparent; }
+  .overview { display:grid; grid-template-columns:54% 1fr; align-items:center; gap:clamp(12px,5vw,24px); border-radius:23px; background:var(--surface); padding:16px; }
+  .calorie-gauge { max-width:11.875rem; justify-self:center; padding:0; border:none; border-radius:50%; background:none; container-type:inline-size; }
+  #targets-form label { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin:10px 0; font-size:.9375rem; font-weight:600; }
+  #targets-form input { margin-left:auto; width:5.5rem; min-height:44px; padding:5px; border:1px solid var(--field-line); border-radius:10px; font-size:max(16px,1rem); text-align:center; background:var(--field); color:var(--ink); appearance:textfield; }
+  #targets-form output { margin-left:auto; color:var(--muted); font-size:.875rem; font-weight:500; }
   #targets-form output + input { margin-left:0; }
   #split-bar { display:flex; height:7px; border-radius:6px; overflow:hidden; margin:20px 0 14px; }
   #targets-form .primary { margin-top:18px; }
@@ -59,147 +71,192 @@
   .calorie-gauge .track { stroke: #e9ede2; }
   .calorie-gauge .arc { stroke: var(--forest); }
   .gauge-copy { position: relative; text-align: center; }
-  .gauge-copy strong { display: block; color: var(--forest-dark); font-size: 34px; line-height: 1; letter-spacing: -.075em; font-variant-numeric: tabular-nums; }
-  .gauge-copy span { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; }
-  .gauge-copy .consumed { margin-top:10px; font-size:12px; color:var(--ink); font-variant-numeric:tabular-nums; }
+  .gauge-copy strong { display:block; color:var(--forest-dark); font-size:min(2.125rem,25cqi); line-height:1; letter-spacing:-.065em; font-variant-numeric:tabular-nums; }
+  .gauge-copy span { display:block; margin-top:5px; color:var(--muted); font-size:.75rem; }
+  .gauge-copy .consumed { margin-top:8px; font-size:.8125rem; color:var(--ink); font-variant-numeric:tabular-nums; }
   .macros { display:grid; }
   .macro { display:flex; align-items:center; gap:9px; min-height:44px; text-align:left; background:none; border:0; border-radius:10px; padding:0; }
-  .macro:active { background:var(--macro-track); }
+  .macro:active { background:var(--selected); }
   #sources { inset:0; margin:0; width:100%; height:100%; max-height:none; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; }
   #sources[open] { display:grid; place-items:center; }
   #source-backdrop { position:absolute; inset:0; width:100%; height:100%; border:0; background:transparent; touch-action:manipulation; }
   #source-panel { position:relative; width:min(calc(100% - 32px),380px); max-height:70dvh; overflow:auto; overscroll-behavior:contain; padding:18px; border-radius:20px; background:var(--paper); box-shadow:0 12px 45px #1e2c1f22; }
   #sources .sheet-head { justify-content:flex-start; gap:10px; }
-  #sources .sheet-head h2 { font-size:21px; }
+  #sources .sheet-head h2 { font-size:1.3125rem; }
   #sources .icon-button { margin-left:auto; }
-  #source-total { font-size:15px; font-weight:650; color:var(--forest); }
+  #source-total { font-size:1rem; font-weight:650; color:var(--forest); }
   #source-list { list-style:none; padding:0; margin:0; }
   #source-list li { padding-block:6px; }
-  #source-list .food-copy::after { content:""; display:block; height:4px; margin-top:6px; border-radius:4px; background:linear-gradient(to right,var(--color) var(--share),var(--track) var(--share)); }
+  #source-list .food-copy::after { content:""; display:block; height:4px; margin-top:6px; border-radius:4px; background:linear-gradient(to right,var(--fill) var(--share),var(--track) var(--share)); }
   #source-note:empty { display:none; }
   .macro .gauge { width: 33px; flex: none; }
-  .macro .track { stroke: var(--macro-track); }
-  .macro .arc { stroke: var(--macro-color); }
-  .macro strong { display: block; font-size: 12px; line-height: 1.2; }
-  .macro small { display: block; white-space: nowrap; margin-top: 2px; color: var(--muted); font-size: 11px; }
-  .food-list { list-style:none; margin:16px 0 0; border-radius:18px; background:#fffdf7; padding:2px 13px; }
+  .macro, #source-list, #split-bar span { --fill:var(--macro-color); --track:var(--macro-track); }
+  #split-bar span { background:var(--fill); }
+  .macro .track { stroke:var(--track); }
+  .macro .arc { stroke:var(--fill); }
+  .macro strong { display:block; font-size:.875rem; line-height:1.2; }
+  .macro small { display:block; margin-top:2px; color:var(--muted); font-size:.8125rem; }
+  .food-list { list-style:none; margin:16px 0 0; border-radius:18px; background:var(--surface); padding:2px 13px; }
   .food-list:empty { display:none; }
-  .food-list li:first-child .logged-food, .meal-divider + li .logged-food { border-top:none; }
-  .meal-divider { display:flex; align-items:center; gap:8px; padding:11px 0 2px; font-size:11px; font-weight:600; color:var(--muted); }
+  .food-list li:first-child, .meal-divider + .logged-food { border-top:none; }
+  .meal-divider { display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; padding:12px 0 3px; font-size:.8125rem; font-weight:650; color:var(--muted); }
   .meal-divider span { font-variant-numeric:tabular-nums; font-weight:400; }
-  #meal-picker { font-size:13px; padding:4px 8px; min-height:36px; background:#edf0e6; color:var(--forest); border:0; }
-  .food-row { border-top: 1px solid #f0ece2; min-height: 54px; display: flex; align-items: center; gap: 10px; }
+  #meal-picker { background-color:var(--soft); color:var(--forest); border:0; font-weight:600; }
+  .food-row { border-top:1px solid var(--line); min-height:56px; display:flex; align-items:center; gap:9px; }
   .food-art { width: 35px; height: 35px; flex: none; display: grid; place-items: center; background: var(--tile, #ebefdd); border-radius: 10px; color: #414b3e; }
   .food-art .icon { width: 21px; height: 21px; stroke-width: 1.45; }
   .food-copy { min-width: 0; flex: 1; overflow-wrap: anywhere; }
-  .food-copy strong { display: block; font-size: 13px; font-weight: 680; }
-  .food-copy small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
-  .energy { font-size: 13px; font-weight: 740; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .energy small { color: var(--muted); font-size: 10px; font-weight: 500; }
-  .logged-food { width: 100%; border: 0; border-top: 1px solid #f0ece2; border-radius: 5px; padding: 5px 0; background: transparent; text-align: left; }
-  .logged-food:hover { background: #f5f4eb; }
+  .food-copy strong { display:block; font-size:.9375rem; font-weight:650; line-height:1.22; }
+  .food-copy small { display:block; margin-top:3px; color:var(--muted); font-size:.8125rem; }
+  .energy { font-size:.9375rem; font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .energy small { color:var(--muted); font-size:.75rem; font-weight:500; }
   .logged-food { user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
-  .logged-food .food-art { cursor:grab; touch-action:none; }
-  .logged-food .food-art svg { pointer-events:none; }
-  .food-list.selecting .food-art { cursor:pointer; touch-action:auto; }
   .food-list.selecting .row-arrow { visibility:hidden; }
-  .logged-food[aria-pressed=true] { background:#edf1e7; }
-  .logged-food[aria-pressed=true] .food-art { background:var(--forest); color:white; }
-  #diary-actions { display:flex; align-items:center; justify-content:space-between; padding-top:14px; }
+  #diary-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:space-between; padding-top:14px; }
   .dock:has(#diary-actions:not([hidden])) :is(.grip,.search-line) { display:none; }
   .food-list.dragging { overflow-anchor:none; }
   .drag-source { opacity:.3; }
-  .drag-preview { position:fixed; z-index:5; pointer-events:none; background:#fffdf7; border:0; padding:8px; border-radius:12px; box-shadow:0 6px 24px #2035282b; }
-  .drop-zone { background:#e5efdf; border-radius:8px; }
-  .empty-meal { display:none; align-items:center; min-height:48px; margin:6px 0; padding:0 12px; background:#edf0e6; color:var(--forest); border-radius:11px; font-size:12px; font-weight:600; }
+  .drag-preview { position:fixed; z-index:5; pointer-events:none; background:var(--surface); border:0; border-radius:12px; box-shadow:0 6px 24px #2035282b; }
+  .drop-zone { background:var(--selected); border-radius:8px; }
+  .empty-meal { display:none; align-items:center; min-height:48px; margin:6px 0; padding:0 12px; background:var(--soft); color:var(--forest); border-radius:11px; font-size:.875rem; font-weight:600; }
   .food-list.dragging .empty-meal { display:flex; }
-  .empty-meal.drop-zone { background:var(--forest); color:white; }
+  .empty-meal.drop-zone { background:var(--forest); color:var(--on-forest); }
   #edit-meal { margin-bottom:12px; width:100%; }
   .row-arrow { width: 13px; height: 13px; color: var(--muted); }
   .dock { position:fixed; z-index:4; bottom:0; left:50%; transform:translate(-50%,var(--pull,0px)); width:min(100%,var(--shell)); padding:0 24px calc(15px + env(safe-area-inset-bottom)); background:var(--paper); border-radius:22px 22px 0 0; overflow:hidden; }
-  .dock.expanded { display:flex; flex-direction:column; top:calc(var(--viewport-top,0px) + max(10svh,env(safe-area-inset-top))); padding-bottom:calc(var(--sheet-bottom,0px) + 15px + env(safe-area-inset-bottom)); box-shadow:0 -12px 45px #1e2c1f22; }
+  .dock.expanded { container:tray / size; display:flex; flex-direction:column; top:calc(var(--viewport-top,0px) + max(10svh,env(safe-area-inset-top))); padding-bottom:calc(var(--sheet-bottom,0px) + 15px + var(--safe-bottom)); box-shadow:0 -12px 45px #1e2c1f22; }
+  .dock.expanded.keyboard-fit { --safe-bottom:0px; }
   .dock.expanded :is(.grip,.search-line,.recents-head) { flex:none; }
   .dock.expanded :is(#results,#custom-form) { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
   .dock.expanded .recents-head { margin-bottom:6px; }
+  #tray-body { display:contents; }
+  /* Keep search pinned, but let the meal controls scroll with the list when space is tight. */
+  @container tray (height < 230px) or (height < 11rem) {
+    #tray-body { display:block; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+  }
   @media (max-height:500px) {
-    .dock.expanded { top:calc(var(--viewport-top,0px) + env(safe-area-inset-top)); padding-bottom:calc(var(--sheet-bottom,0px) + 4px); }
+    .dock.expanded { top:calc(var(--viewport-top,0px) + env(safe-area-inset-top)); padding-block:4px calc(var(--sheet-bottom,0px) + 4px); }
+    .dock.expanded #grip { position:absolute; width:44px; top:6px; }
+    .dock.expanded .search-line { padding-left:52px; }
     .dock.expanded .recents-head { margin-block:4px; }
   }
-  .dock:not(.expanded) :is(#close-sheet,.recents-head,#results,#custom-form) { display:none; }
-  .grip { display:grid; place-items:center; width:100%; height:24px; border:0; background:none; cursor:grab; touch-action:none; }
-  .grip::after { content:""; width:34px; height:4px; background:#d2d2c6; border-radius:3px; }
+  .dock:not(.expanded) :is(#close-sheet,#tray-body) { display:none; }
+  .grip { display:grid; place-items:center; width:100%; height:44px; border:0; background:none; cursor:grab; touch-action:none; }
+  .grip::after { content:""; width:34px; height:4px; background:var(--grip); border-radius:3px; }
   .dock:not(.expanded) .search-line { touch-action:none; }
   #shade { position:fixed; inset:0; background:#1d281e66; z-index:3; }
   html:has(.dock.expanded), body:has(.dock.expanded) { overflow:hidden; overscroll-behavior:none; }
   @media (prefers-reduced-motion:no-preference) { .dock:not(.pulling) { transition:transform .16s ease-out; } }
-  .primary { display: flex; width: 100%; justify-content: center; align-items: center; gap: 9px; background: var(--forest); color: white; border: 1px solid transparent; border-radius: 14px; min-height: 50px; padding: 8px 12px; font-size: 15px; font-weight: 690; }
+  .primary { display:flex; width:100%; justify-content:center; align-items:center; gap:9px; background:var(--forest); color:var(--on-forest); border:1px solid transparent; border-radius:14px; min-height:50px; padding:8px 12px; font-size:1rem; font-weight:680; }
   .primary:hover { background: var(--forest-dark); }
-  .primary:focus-visible { outline-offset: 2px; }
-  .toast { position: fixed; z-index: 2; bottom: calc(87px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(calc(100% - 32px), 432px); display: flex; align-items: center; gap: 9px; padding: 6px 8px 6px 14px; border-radius: 13px; background: #222d24; color: white; box-shadow: 0 6px 20px #232b2326; font-size: 13px; }
+  .primary:focus-visible { outline-color:var(--on-forest); outline-offset:-4px; }
+  .toast { position:fixed; z-index:2; bottom:var(--dock-height); left:50%; transform:translateX(-50%); width:min(calc(100% - 32px),432px); display:flex; align-items:center; gap:9px; padding:4px 8px 4px 14px; border-radius:13px; background:#222d24; color:white; box-shadow:0 6px 20px #232b2326; font-size:.875rem; }
   .toast .icon { width: 16px; height: 16px; }
-  .toast p { flex: 1; overflow-wrap: anywhere; }
-  .undo { border: 0; background: none; color: #e1edc6; min-height: 36px; padding: 4px 9px; border-radius: 8px; font-weight: 700; }
+  .toast p { flex:1; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+  .undo { border:0; background:none; color:#e1edc6; min-height:44px; padding:4px 9px; border-radius:8px; font-weight:700; }
   .undo:focus-visible { outline-color: white; }
   dialog { position: fixed; inset: auto 0 var(--sheet-bottom, 0px); margin: 0 auto; width: min(100%, var(--shell)); max-width: none; max-height: min(var(--sheet-max, 88dvh), 720px); overflow: auto; overscroll-behavior: contain; padding: 12px 24px calc(20px + env(safe-area-inset-bottom)); border: 1px solid var(--line); border-bottom: 0; border-radius: 24px 24px 0 0; background: var(--paper); color: var(--ink); box-shadow: 0 -12px 45px #1e2c1f22; }
   dialog::backdrop { background: #1d281e66; }
   body:has(dialog[open]) { overflow: hidden; }
-  .handle { width: 34px; height: 4px; background: #d9d8ce; border-radius: 3px; margin: 0 auto 8px; }
-  .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-  .sheet-head h2 { font-size: 25px; letter-spacing: -.045em; }
-  .sheet-head .icon-button { width: 38px; height: 38px; color: var(--muted); background: #efeee5; }
-  .search-wrap { display: flex; align-items: center; gap: 9px; padding-inline: 12px; min-height: 48px; border: 1px solid #d6ddcd; border-radius: 13px; background: #fffdf8; color: var(--forest); }
+  .sheet-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
+  .sheet-head h2 { font-size:1.5rem; letter-spacing:-.035em; overflow-wrap:anywhere; }
+  .sheet-head .icon-button { color:var(--muted); background:var(--soft); }
+  .search-wrap { display:flex; align-items:center; gap:9px; padding-inline:12px; min-height:var(--search-height); border:1px solid var(--field-line); border-radius:13px; background:var(--field); color:var(--forest); }
   .search-wrap:focus-within { outline: 2px solid var(--forest); outline-offset: 1px; }
-  .search-wrap input { padding: 0; min-width: 0; width: 100%; min-height: 46px; border: 0; outline: none; background: transparent; color: var(--ink); font-size: 16px; }
+  .search-wrap input { padding:0; min-width:0; width:100%; min-height:46px; border:0; outline:none; background:transparent; color:var(--ink); font-size:max(16px,1rem); }
+  .search-wrap input::placeholder { color:var(--muted); opacity:1; }
   .search-line { display:flex; align-items:center; gap:10px; }
   .search-line .search-wrap { flex:1; min-width:0; }
-  .credit { display:block; color:var(--muted); font-size:11px; padding:10px 0; }
-  select, .field input { border: 1px solid #deded1; border-radius: 9px; min-height: 42px; padding: 6px 9px; color: var(--ink); background: #fffdf8; font-size: 16px; }
-  .recents-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 13px; }
-  .text-button { border: 0; background: #edf0e6; color: var(--forest); padding: 7px 10px; min-height: 36px; border-radius: 8px; font-size: 13px; font-weight: 720; }
-  .text-button:hover { background: #e4eade; }
-  .quick-add { padding: 5px 4px 5px 0; width: 100%; text-align: left; background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 5px; }
-  .quick-add:hover { background: #f2f2e7; }
-  .quick-plus { width: 30px; height: 30px; display: grid; place-items: center; flex: none; background: #e8eee1; color: var(--forest); border-radius: 9px; }
-  .quick-plus .icon { width: 15px; height: 15px; }
-  .no-results { color: var(--muted); padding: 12px 0; font-size: 13px; }
+  .credit { display:flex; align-items:center; min-height:44px; color:var(--muted); font-size:.8125rem; padding:6px 0; }
+  select, .field input { border:1px solid var(--field-line); border-radius:10px; min-height:44px; padding:6px 10px; color:var(--ink); background:var(--field); font-size:max(16px,1rem); }
+  /* WebKit ignores minimum heights on the compact native select appearance. */
+  select { appearance:none; padding-right:32px; background:var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='m2 5 5 5 5-5' fill='none' stroke='%23737f70' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center; }
+  .recents-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; }
+  .text-button { border:0; background:var(--soft); color:var(--forest); padding:7px 11px; min-height:44px; border-radius:10px; font-size:.9375rem; font-weight:650; }
+  .quick-plus { width:44px; height:44px; margin-left:5px; display:grid; place-items:center; flex:none; background:var(--soft); color:var(--forest); border-radius:11px; }
+  .quick-plus .icon { width:17px; height:17px; }
+  .no-results { color:var(--muted); padding:12px 0; font-size:.9375rem; }
   .custom-form { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 13px; }
-  .fields { display: grid; grid-template-columns: 1fr 90px; gap: 9px; margin-bottom: 11px; }
-  .field { display: grid; min-width: 0; gap: 5px; color: var(--muted); font-size: 12px; }
+  .fields { display:grid; grid-template-columns:minmax(0,1fr) 5.75rem; align-items:end; gap:9px; margin-bottom:11px; }
+  .field { display:grid; min-width:0; gap:5px; color:var(--muted); font-size:.875rem; }
   .field input { width: 100%; }
   .edit-summary { padding: 9px 0; margin-bottom: 15px; border-block: 1px solid var(--line); }
-  .portion-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; font-size: 13px; font-weight: 680; }
-  .stepper { display: flex; align-items: center; gap: 5px; }
-  .stepper .icon-button { background: #edf0e6; color: var(--forest); }
-  .stepper input { width: 80px; text-align: center; }
-  #unit { min-width:0; flex:1; }
+  .portion-line { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; font-weight:600; }
+  .stepper { display:flex; align-items:center; justify-content:center; gap:5px; flex:1 0 auto; max-width:100%; }
+  .stepper .icon-button { background:var(--soft); color:var(--forest); }
+  .stepper input { width:5rem; max-width:100%; text-align:center; }
+  #unit { min-width:0; flex:1 0 6rem; }
   .macro-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .result { display:flex; align-items:center; border-top:1px solid var(--line); }
-  .result button { border:0; }
-  .result .pick { flex:none; display:grid; place-items:center; padding:0 8px 0 0; background:none; min-height:46px; }
-  .result .quick-add { min-width:0; flex:1; }
-  .result .pick[aria-pressed=true] .food-art { color:white; background:var(--forest); }
+  .result, .logged-food, .drag-preview { display:flex; align-items:center; gap:0; }
+  .result { border-top:1px solid var(--line); }
+  .result .quick-add { padding-right:4px; }
+  .result button, .pick, .food-action { border:0; }
+  .pick { flex:none; display:grid; place-items:center; width:44px; min-height:46px; padding:0 9px 0 0; background:none; border-radius:9px; }
+  .pick > * { grid-area:1/1; }
+  .pick > svg, .pick[aria-pressed=true] .food-art svg { display:none; }
+  .pick[aria-pressed=true] > svg { display:block; color:var(--on-forest); stroke-width:2.2; }
+  .pick[aria-pressed=true] .food-art { background:var(--forest); }
+  .food-action { display:flex; align-items:center; gap:8px; flex:1; min-width:0; min-height:56px; padding:8px 0; background:none; text-align:left; border-radius:6px; }
+  .food-action[aria-pressed] .sr-only { display:none; }
+  .selecting :is(.result,.logged-food):has(.pick[aria-pressed=true]) { background:var(--selected); border-radius:8px; border-color:transparent; }
+  .selecting .quick-add { padding-right:8px; }
   .selecting .quick-plus { display:none; }
-  .selecting .result:has(.pick[aria-pressed=true]) { background:#edf1e7; }
   #add-group { margin-top:10px; flex:none; }
-  .result .quick-plus { width:40px; height:40px; margin-left:5px; }
-  .details { font-size:12px; color:var(--muted); margin-top:12px; }
-  .details summary { cursor:pointer; padding:6px 0; color:var(--forest); }
-  .nutrients { display:grid; grid-template-columns:1fr auto; gap:7px; margin:10px 0; }
+  .details { font-size:.875rem; color:var(--muted); margin-top:12px; }
+  .details summary { cursor:pointer; min-height:44px; padding:10px 0; color:var(--forest); }
+  .nutrients { display:grid; grid-template-columns:1fr auto; gap:7px; margin:10px 0; overflow-wrap:anywhere; }
   .nutrients b { text-align:right; color:var(--ink); }
   #edit-info { margin:0 0 14px; line-height:1.6; }
-  #edit-info a { color:var(--forest); }
+  .portion-macros { display:flex; flex-wrap:wrap; gap:2px 12px; }
+  #edit-info a { display:block; min-height:44px; padding:10px 0; color:var(--forest); overflow-wrap:anywhere; }
   .stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { appearance: none; }
   .stepper input[type=number] { appearance: textfield; }
-  .edit-actions { display: flex; align-items: center; gap: 9px; }
+  .edit-actions { display:flex; align-items:center; gap:9px; }
   .danger { color: #874a3e; background: #f2e8df; min-height: 50px; padding-inline: 15px; border-radius: 13px; }
-  .danger:hover { background: #ecdfd5; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  @media (hover:hover) {
+    .icon-button:enabled:hover, .food-action:hover, .pick:hover, .text-button:not(.danger):hover, .quick-plus:hover { background:var(--hover); }
+  }
   @media (max-width: 365px) {
-    .top, main, .dock, dialog { padding-inline: 16px; }
+    main, .dock, dialog { padding-inline:16px; }
     .overview { padding-inline: 9px; gap:10px; }
-    .macros { gap:7px; }
     .macro { gap: 5px; }
     .macro .gauge { width: 27px; }
+    .food-list { padding-inline:9px; }
+  }
+  /* Container breakpoints also respond to a larger system text size. */
+  @container diary (width < 17rem) {
+    .overview { grid-template-columns:1fr; gap:14px; }
+    .macros { grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr)); gap:10px; }
+    .date-bar label { padding-inline:4px; }
+  }
+  .result, .logged-food, .drag-preview, #source-panel, #custom-form, #portion-content, #targets-form { container-type:inline-size; }
+  @container (width < 15.5rem) {
+    .food-action { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px; }
+    .food-action .food-copy, .food-action .energy { grid-column:1; }
+    .food-action .row-arrow { grid-area:1/2/3/3; }
+    .fields { grid-template-columns:1fr; }
+    .edit-actions { flex-direction:column-reverse; }
+    .edit-actions .danger { width:100%; }
+    #targets-form label { display:grid; grid-template-columns:1fr auto; }
+    #targets-form input { width:100%; grid-column:1/-1; }
+    #sources .sheet-head { flex-wrap:wrap; }
+    #sources .icon-button { order:1; }
+    #source-total { order:2; width:100%; }
+    #source-list li, #edit-summary { display:grid; grid-template-columns:35px minmax(0,1fr); gap:5px 9px; }
+    :is(#source-list,#edit-summary) .energy { grid-column:2; }
+  }
+  @container tray (width < 14rem) {
+    .search-wrap input::placeholder { font-size:.75rem; }
+    .recents-head { gap:5px; }
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    .pick[aria-pressed=true] > svg { animation:checked .16s ease-out; }
+    .logged-food.moved { animation:placed .4s ease-out; }
+    #inline-portion:not([hidden]) { animation:portion .14s ease-out; }
+    @keyframes checked { from { opacity:0; transform:scale(.65); } }
+    @keyframes placed { from { background:var(--selected); transform:translateY(-3px); } }
+    @keyframes portion { from { opacity:.6; transform:translateX(6px); } }
   }
   @media (prefers-color-scheme:dark) {
     :root {
@@ -210,31 +267,48 @@
       --line:#363c35;
       --forest:#a0d3ac;
       --forest-dark:#c0e6c5;
-      --surface:#222621;
-      --soft:#2c352d;
-      color:var(--ink);
+      --surface:#262c25;
+      --field:var(--surface);
+      --soft:#313c32;
+      --selected:#364e3c;
+      --hover:#384337;
+      --field-line:#515c4e;
+      --on-forest:#142619;
+      --grip:#747e71;
       background:#101210;
     }
-    .overview,.food-list,.drag-preview { background:var(--surface); }
-    .calorie-gauge .track { stroke:#354337; }
-    .macro .track { stroke:color-mix(in srgb,var(--macro-color) 24%,var(--surface)); }
-    .macro .arc { stroke:color-mix(in srgb,var(--macro-color) 72%,white); }
-    .macro:active,.quick-add:hover,.logged-food:hover,.icon-button:not(:disabled):hover { background:#30372f; }
-    #source-list .food-copy::after { background:linear-gradient(to right,var(--color) var(--share),var(--line) var(--share)); }
-    .food-row { border-top-color:var(--line); }
-    .food-art { background:#354134; color:#c9dec2; }
-    .selecting .result:has(.pick[aria-pressed=true]),.logged-food[aria-pressed=true],.drop-zone { background:#314737; }
-    .logged-food[aria-pressed=true] .food-art,.result .pick[aria-pressed=true] .food-art,.primary,.empty-meal.drop-zone { color:#142619; }
-    .search-wrap,select,.field input,#targets-form input { background:var(--surface); border-color:#414a40; color:var(--ink); }
-    #meal-picker,.empty-meal,.text-button,.quick-plus,.stepper .icon-button,.sheet-head .icon-button { background:var(--soft); }
-    .text-button:hover { background:#39463a; }
-    .danger,.danger:hover { color:#ffb9a9; background:#492f29; }
-    .grip::after,.handle { background:#586056; }
+    .calorie-gauge .track { stroke:#3b483c; }
+    .macro, #source-list, #split-bar span {
+      --track:color-mix(in srgb,var(--macro-color) 21%,var(--surface));
+      --fill:color-mix(in srgb,var(--macro-color) 66%,white);
+    }
+    .food-art { background:#384537; color:#c9dec2; }
+    .danger { color:#ffb9a9; background:#492f29; }
     .toast { background:#38473a; }
     dialog::backdrop { background:#06090699; }
     #shade { background:#06090699; }
   }
+  @media (prefers-contrast:more) {
+    :root { --field-line:var(--ink); --muted:var(--ink); --grip:var(--ink); --line:var(--ink); }
+    .overview, .food-list, .text-button, .quick-plus, #meal-picker, .stepper .icon-button, .sheet-head .icon-button { outline:1px solid currentColor; outline-offset:-1px; }
+    .macro, #source-list { --fill:var(--ink); --track:color-mix(in srgb,var(--ink) 20%,var(--surface)); }
+  }
+  @media (forced-colors:active) { select { appearance:auto; background-image:none; padding-right:8px; } }
   @media (prefers-reduced-motion: reduce) { .arc { transition: none; } }
+  #sheet [data-pull], #edit-sheet .sheet-head, #targets .sheet-head { touch-action:none; }
+  #inline-head { display:flex; align-items:center; gap:10px; flex:1; min-width:0; }
+  #inline-title { font-size:1.125rem; overflow-wrap:anywhere; }
+  #inline-portion, .sheet-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+  #targets[open], #edit-sheet[open] {
+    display:flex; flex-direction:column; overflow:hidden; padding-top:0;
+    transform:translateY(var(--pull,0px));
+  }
+  :is(#targets,#edit-sheet) :is(.grip,.sheet-head) { flex:none; }
+  @media (prefers-reduced-motion:no-preference) {
+    :is(#targets,#edit-sheet):not(.pulling) { transition:transform .16s ease-out; }
+  }
+  /* A short keyboard viewport can't spare a fixed header above the form. */
+  .short-viewport :is(#targets,#edit-sheet)[open] { display:block; overflow-y:auto; padding-bottom:8px; }
 </style>
 </head>
 <body>
@@ -280,44 +354,49 @@
     </main>
   </div>
   <div id="toast" class="toast" hidden><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><p id="toast-text"></p><button type="button" id="undo" class="undo">Undo</button></div>
-  <div id="announcement" class="sr-only" role="status" aria-atomic="true"></div>
   <div id="shade" hidden></div>
   <footer class="dock" id="sheet" aria-labelledby="sheet-title">
+    <div id="announcement" class="sr-only" role="status" aria-atomic="true"></div>
     <div id="diary-actions" hidden>
       <button type="button" class="text-button" id="cancel-delete">Cancel</button>
       <button type="button" class="text-button danger" id="delete-selected"></button>
     </div>
-    <button class="grip" id="grip" type="button" aria-label="Recent foods" aria-expanded="false" aria-controls="results"></button>
+    <button class="grip" id="grip" type="button" aria-label="Recent foods" aria-expanded="false" aria-controls="results inline-portion custom-form"></button>
     <h2 id="sheet-title" class="sr-only">Add food</h2>
-    <div class="search-line">
+    <div class="search-line" data-pull>
       <label class="search-wrap"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="search" type="search" autocomplete="off" placeholder="Search foods" aria-label="Search foods"></label>
+      <div id="inline-head" hidden><button id="back-to-results" class="text-button" type="button">Back</button><h3 id="inline-title">Portion</h3></div>
       <button id="close-sheet" class="icon-button" type="button" aria-label="Close add food"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
-    <div class="recents-head">
-      <select id="meal-picker" aria-label="Meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snacks</option></select>
-      <h3 id="results-title" class="sr-only">Recent foods</h3>
-      <button id="custom-toggle" class="text-button" type="button" aria-expanded="false" aria-controls="custom-form">+ Custom</button>
+    <div id="tray-body">
+      <div class="recents-head" data-pull>
+        <select id="meal-picker" aria-label="Meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snacks</option></select>
+        <h3 id="results-title" class="sr-only">Recent foods</h3>
+        <button id="custom-toggle" class="text-button" type="button" aria-expanded="false" aria-controls="custom-form">+ Custom</button>
+      </div>
+      <div id="results" aria-labelledby="results-title"></div>
+      <section id="inline-portion" aria-labelledby="inline-title" hidden></section>
+      <button id="add-group" class="primary" type="button" hidden></button>
+      <form id="custom-form" class="custom-form" hidden>
+        <div class="fields">
+          <label class="field">Food name<input id="custom-name" type="text" autocomplete="off" required maxlength="80"></label>
+          <label class="field">Calories<input id="custom-kcal" type="number" inputmode="numeric" min="0" max="9999" step="1" required></label>
+        </div>
+        <div class="fields macro-fields">
+          <label class="field">Protein (g)<input id="custom-protein" type="number" inputmode="decimal" min="0" max="9999" step="any"></label>
+          <label class="field">Carbs (g)<input id="custom-carbs" type="number" inputmode="decimal" min="0" max="9999" step="any"></label>
+          <label class="field">Fat (g)<input id="custom-fat" type="number" inputmode="decimal" min="0" max="9999" step="any"></label>
+          <label class="field">Fiber (g)<input id="custom-Fiber" type="number" inputmode="decimal" min="0" max="9999" step="any"></label>
+        </div>
+        <label class="field">Grams per serving (optional)<input id="custom-weight" type="number" inputmode="decimal" min="0.01" max="99999" step="any"></label>
+        <button type="submit" class="primary" style="margin-top:14px">Add</button>
+      </form>
     </div>
-    <div id="results" aria-labelledby="results-title"></div>
-    <button id="add-group" class="primary" type="button" hidden></button>
-    <form id="custom-form" class="custom-form" hidden>
-      <div class="fields">
-        <label class="field">Food name<input id="custom-name" type="text" autocomplete="off" required maxlength="80"></label>
-        <label class="field">Calories<input id="custom-kcal" type="number" inputmode="numeric" min="0" max="9999" step="1" required></label>
-      </div>
-      <div class="fields macro-fields">
-        <label class="field">Protein (g)<input id="custom-protein" type="number" inputmode="decimal" min="0" max="9999" step="any"></label>
-        <label class="field">Carbs (g)<input id="custom-carbs" type="number" inputmode="decimal" min="0" max="9999" step="any"></label>
-        <label class="field">Fat (g)<input id="custom-fat" type="number" inputmode="decimal" min="0" max="9999" step="any"></label>
-        <label class="field">Fiber (g)<input id="custom-Fiber" type="number" inputmode="decimal" min="0" max="9999" step="any"></label>
-      </div>
-      <label class="field">Grams per serving (optional)<input id="custom-weight" type="number" inputmode="decimal" min="0.01" max="99999" step="any"></label>
-      <button type="submit" class="primary" style="margin-top:14px">Add</button>
-    </form>
   </footer>
   <dialog id="targets" aria-labelledby="targets-title">
-    <div class="sheet-head"><h2 id="targets-title">Daily targets</h2><button class="icon-button" id="close-targets" aria-label="Close targets"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <form id="targets-form">
+    <button class="grip" type="button" aria-label="Close targets sheet"></button>
+    <div class="sheet-head" data-pull><h2 id="targets-title">Daily targets</h2><button class="icon-button" id="close-targets" autofocus aria-label="Close targets"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <form id="targets-form" class="sheet-body">
       <label>Calories (kcal)<input id="target-kcal" type="number" inputmode="numeric" min="1" max="99999" required></label>
       <div id="split-bar" aria-hidden="true"></div>
       <div id="split"></div>
@@ -337,22 +416,26 @@
     </div>
   </dialog>
   <dialog id="edit-sheet" aria-labelledby="edit-title">
-    <div class="handle" aria-hidden="true"></div>
-    <div class="sheet-head"><h2 id="edit-title">Edit portion</h2><button id="close-edit" class="icon-button" type="button" aria-label="Close portion editor"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <div id="edit-summary" class="food-row edit-summary"></div>
-    <form id="edit-form">
-      <select id="edit-meal" aria-label="Meal"></select>
-      <div class="portion-line">
-        <select id="unit" aria-label="Serving unit"></select>
-        <div class="stepper">
-          <button id="portion-down" type="button" class="icon-button" aria-label="Decrease portion"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
-          <div class="field"><input id="portion" aria-label="Amount" type="number" inputmode="decimal" min="0.001" max="99999" step="any" required></div>
-          <button id="portion-up" type="button" class="icon-button" aria-label="Increase portion"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
-        </div>
+    <button class="grip" type="button" aria-label="Close portion sheet"></button>
+    <div class="sheet-head" data-pull><h2 id="edit-title">Edit portion</h2><button id="close-edit" class="icon-button" type="button" autofocus aria-label="Close portion editor"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div id="edit-body" class="sheet-body">
+      <div id="portion-content">
+        <div id="edit-summary" class="food-row edit-summary" role="status" aria-atomic="true"></div>
+        <form id="edit-form">
+          <select id="edit-meal" aria-label="Meal"></select>
+          <div class="portion-line">
+            <select id="unit" aria-label="Serving unit"></select>
+            <div class="stepper">
+              <button id="portion-down" type="button" class="icon-button" aria-label="Decrease portion"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+              <div class="field"><input id="portion" aria-label="Amount" type="number" inputmode="decimal" min="0.001" max="99999" step="any" required></div>
+              <button id="portion-up" type="button" class="icon-button" aria-label="Increase portion"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+            </div>
+          </div>
+          <div id="edit-info" class="details"></div>
+          <div class="edit-actions"><button id="remove-food" type="button" class="text-button danger">Remove</button><button type="submit" id="commit" class="primary">Save portion</button></div>
+        </form>
       </div>
-      <div id="edit-info" class="details"></div>
-      <div class="edit-actions"><button id="remove-food" type="button" class="text-button danger">Remove</button><button type="submit" id="commit" class="primary">Save portion</button></div>
-    </form>
+    </div>
   </dialog>
 <script>
   if (["localhost","127.0.0.1"].includes(location.hostname) && new URLSearchParams(location.search).has("live")) {
@@ -373,8 +456,8 @@
   let targets = {kcal:2000,protein:24,carbs:48,fat:28,Fiber:28};
   const macroGoals = [
     { key: "protein", label: "Protein", energy:4, color: "#5f8868", track: "#e8eee1" },
-    { key: "carbs", label: "Carbs", energy:4, color: "#d38b56", track: "#f6e9db" },
-    { key: "fat", label: "Fat", energy:9, color: "#9583b9", track: "#f0eaf7" },
+    { key: "carbs", label: "Carbs", energy:4, color: "#b86a36", track: "#f6e9db" },
+    { key: "fat", label: "Fat", energy:9, color: "#8973ae", track: "#f0eaf7" },
     { key: "Fiber", label: "Fiber", color: "#508e99", track: "#e1eff0" }
   ];
   const dayKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -420,6 +503,8 @@
     const store = tx.objectStore("diary");
     for (const key of keys) store.put(state.days[key],key);
     store.put(state.recent,"recent");
+    // Start the commit now, even if the user immediately closes or reloads the app.
+    tx.commit?.();
   }
   const selectedKey = () => dayKey(selectedDate);
   const entries = () => state.days[selectedKey()] || [];
@@ -436,6 +521,14 @@
     return `${n} ${label}` + (label === base ? "" : ` · ${portionFormat.format(weight(food)*portion)} ${base}`);
   }
   const foodCopy = (food, portion = 1) => `<span class="food-copy"><strong>${escapeHTML(food.name)}</strong><small>${escapeHTML(serving(food,portion))}</small></span><span class="energy">${number(kcal(food, portion))} <small>kcal</small></span>`;
+  const foodLabel = (food, portion) => escapeHTML(`${food.name}, ${serving(food,portion)}, ${number(kcal(food,portion))} kcal`);
+  const pickFood = (food, portion) => `<button type="button" class="pick" aria-label="Select ${foodLabel(food,portion)}" aria-pressed="false">${tile(food)}${icon("check")}</button>`;
+  function markSelection(row, active, selected) {
+    row.querySelector(".pick").setAttribute("aria-pressed",String(selected));
+    const action = row.querySelector(".food-action");
+    if (active) action.setAttribute("aria-pressed",String(selected));
+    else action.removeAttribute("aria-pressed");
+  }
   function nutrients(items) {
     const units = {protein:"g", carbs:"g", fat:"g", Fiber:"g", Sugars:"g", "Saturated fat":"g", Sodium:"mg", Potassium:"mg", Calcium:"mg", Iron:"mg", Magnesium:"mg", "Vitamin C":"mg", "Vitamin D":"µg", "Vitamin A":"µg", "Vitamin B12":"µg"};
     let partial = false;
@@ -452,7 +545,7 @@
 
   const split = macroGoals.filter(m => m.energy);
   const gramGoal = (values,m) => m.energy ? values.kcal * values[m.key] / (100*m.energy) : values.Fiber;
-  $("split-bar").innerHTML = split.map(m => `<span style="background:${m.color}" id="bar-${m.key}"></span>`).join("");
+  $("split-bar").innerHTML = split.map(m => `<span style="--macro-color:${m.color}" id="bar-${m.key}"></span>`).join("");
   $("split").innerHTML = split.map(({key,label}) => `
     <label for="target-${key}">${label} (%)<output id="grams-${key}"></output>
       <input id="target-${key}" type="number" min="0" max="100" required inputmode="numeric">
@@ -469,10 +562,17 @@
   $("open-targets").onclick = () => {
     for (const [key,value] of Object.entries(targets)) $("target-"+key).value = value;
     previewTargets();
+    pauseUndo();
     $("targets").showModal();
+    $("targets-form").scrollTop = 0;
   };
   $("close-targets").onclick = () => $("targets").close();
-  dismissOnBackdrop($("targets"));
+  $("targets").addEventListener("close", () => {
+    if (document.querySelector("dialog[open],.dock.expanded")) return;
+    resumeUndo();
+    $("open-targets").focus({preventScroll:true});
+  });
+  setupDialogSheet($("targets"));
   $("targets-form").oninput = event => {
     const input = event.target;
     if ($("split").contains(input) && input.validity.valid) {
@@ -525,19 +625,21 @@
     }
     $("source-title").textContent = label;
     $("source-total").textContent = grams(total);
-    $("source-list").style.setProperty("--color",color);
-    $("source-list").style.setProperty("--track",track);
+    $("source-list").style.setProperty("--macro-color",color);
+    $("source-list").style.setProperty("--macro-track",track);
     $("source-list").innerHTML = [...foods.values()].sort((a,b) => b.amount-a.amount)
       .map(({food,amount}) => `<li class="food-row">
         ${tile(food)}<span class="food-copy" style="--share:${100*amount/total}%"><strong>${escapeHTML(food.name)}</strong></span>
         <span class="energy">${escapeHTML(grams(amount))}</span>
       </li>`).join("");
     $("source-note").textContent = missing ? `${missing} ${missing === 1 ? "entry lacks" : "entries lack"} ${label.toLowerCase()} data.` : !total ? "No sources logged." : "";
+    pauseUndo();
     sources.showModal();
     $("source-panel").scrollTop = 0;
   });
   $("close-sources").onclick = () => sources.close();
   $("source-backdrop").onclick = () => sources.close();
+  sources.onclose = resumeUndo;
 
   const meals = Array.from($("meal-picker").options, option => option.value);
   $("edit-meal").replaceChildren(...meals.map(name => new Option(name,name)));
@@ -558,42 +660,57 @@
     $("remaining-label").textContent = total > goal ? "kcal over goal" : "kcal remaining";
     $("calorie-arc").setAttribute("stroke-dasharray", arc(total, goal));
     for (const macro of macroGoals) {
-      const {key} = macro;
+      const {key,label} = macro;
       const goal = gramGoal(targets,macro);
       const value = items.reduce((sum, {food, portion = 1}) => sum + (food[key] ?? 0) * scale(food,portion), 0);
       $(`${key}-value`).textContent = goal ? `${number(value)} / ${number(goal)} g` : `${number(value)} g`;
+      $(`${key}-value`).closest("button").setAttribute("aria-label",`${label}, ${number(value)}${goal ? " of "+number(goal) : ""} grams. Show sources`);
       $(`${key}-arc`).setAttribute("stroke-dasharray", goal ? arc(value, goal) : "0 100");
     }
     $("save-error").textContent = unavailable ? "Changes not saved" : "";
     const rows = group => group.map(({entryId, food, portion, meal}) => `
-      <li data-meal="${meals.includes(meal) ? meal : ""}"><button type="button" class="food-row logged-food" data-edit="${escapeHTML(entryId)}" aria-label="Edit ${escapeHTML(food.name)}, ${number(kcal(food, portion))} kcal">
-        ${tile(food)}${foodCopy(food, portion)}<svg class="icon row-arrow" aria-hidden="true"><use href="#i-right"/></svg>
-      </button></li>`).join("");
+      <li class="food-row logged-food" data-meal="${meals.includes(meal) ? meal : ""}" data-edit="${escapeHTML(entryId)}">
+        ${pickFood(food,portion)}
+        <button type="button" class="food-action edit-entry">
+          <span class="sr-only">Edit </span>${foodCopy(food, portion)}<svg class="icon row-arrow" aria-hidden="true"><use href="#i-right"/></svg>
+        </button>
+      </li>`).join("");
     $("foods").innerHTML = !items.length ? "" : rows(items.filter(item => !meals.includes(item.meal))) + meals.map(meal => {
       const group = items.filter(item => item.meal === meal);
       if (!group.length) return `<li class="empty-meal" data-meal="${meal}">${meal}</li>`;
       const total = group.reduce((sum, {food, portion}) => sum + kcal(food, portion), 0);
       return `<li class="meal-divider" data-meal="${meal}">${meal}<span>${number(total)} kcal</span></li>${rows(group)}`;
     }).join("");
+    if (selectedEntries.size) updateDiarySelection();
   }
 
   let timer, undoAction;
-  function dismissToast() {
+  function pauseUndo() {
     clearTimeout(timer);
     $("toast").hidden = true;
+  }
+  function resumeUndo() {
+    if (!undoAction || document.querySelector("dialog[open],.dock.expanded")) return;
+    clearTimeout(timer);
+    $("toast").hidden = false;
+    timer = setTimeout(dismissToast, 9000);
+  }
+  function dismissToast() {
+    pauseUndo();
     undoAction = null;
   }
+  $("undo").onfocus = () => clearTimeout(timer);
+  $("undo").onblur = () => { if (!$("toast").hidden) resumeUndo(); };
   function announce(message) {
-    $("announcement").textContent = message;
+    const status = $("announcement");
+    if (status.textContent !== message) status.textContent = message;
   }
   function toast(message, action) {
-    clearTimeout(timer);
     const text = unavailable ? `${message} (not saved to this device)` : message;
     $("toast-text").textContent = text;
-    $("toast").hidden = false;
     announce(`${text}. Undo available.`);
     undoAction = action;
-    timer = setTimeout(dismissToast, 9000);
+    resumeUndo();
   }
   $("undo").addEventListener("click", () => {
     if (!undoAction) return;
@@ -606,7 +723,11 @@
   });
 
   const dock = $("sheet");
+  const trayBody = $("tray-body");
   const search = $("search");
+  const results = $("results");
+  // On short screens the whole tray body scrolls instead of just the results.
+  const resultsInset = () => trayBody.clientHeight ? results.offsetTop - trayBody.offsetTop : 0;
   let shownFoods = [];
   const selection = new Map();
   function updateSelection() {
@@ -617,11 +738,7 @@
     if ($("custom-form").hidden) $("custom-toggle").textContent = count ? "Cancel" : "+ Custom";
     for (const row of $("results").querySelectorAll("[data-result]")) {
       const {food} = shownFoods[row.dataset.result];
-      const picked = selection.has(food.id);
-      const button = row.querySelector(".pick");
-      button.setAttribute("aria-pressed",String(picked));
-      button.innerHTML = picked ? `<span class="food-art">${icon("check")}</span>` : tile(food);
-      row.querySelector(".quick-add").setAttribute("aria-label",`${count ? "Toggle" : "Choose portion for"} ${food.name}`);
+      markSelection(row,count,selection.has(food.id));
     }
   }
   function toggleFood(result) {
@@ -630,6 +747,7 @@
     else selection.set(id,result);
     search.blur();
     updateSelection();
+    announce(`${selection.size} ${selection.size === 1 ? "food" : "foods"} selected.`);
   }
   $("add-group").onclick = () => addBatch([...selection.values()]);
   let loading = true;
@@ -646,14 +764,14 @@
     stopSearch();
     const query = search.value.trim();
     const recent = state.recent.length;
-    $("results-title").textContent = query ? "" : recent ? "Recent" : "Common";
+    $("results-title").textContent = query ? "Search results" : recent ? "Recent" : "Common";
     shownFoods = productCode(query) ? library.filter(f => f.id === "off-"+normalizeCode(query)).map(food => ({food,portion:food.lastAmount ?? 1}))
       : query ? lookup(query,library) : recent
       ? state.recent.slice(0,15).map(food => ({food, portion:food.lastAmount ?? 1}))
       : [...staples.keys()].slice(0,8).map(id => catalog.find(row => row.id === `usda-${id}`)).filter(Boolean)
           .map(row => {const food = expand(row); return {food,portion:food.unit === "g" ? 100 : 1};});
     if (!shownFoods.length && !loading && query.length >= 2 && (productCode(query) || /\p{L}/u.test(query))) {
-      drawResults("Searching…");
+      drawResults("Searching Open Food Facts…");
       searchTimer = setTimeout(searchBrands,600);
       return;
     }
@@ -662,15 +780,18 @@
   function drawResults(empty) {
     const rows = shownFoods.length ? shownFoods.map(({food,portion}, i) => `
       <div class="result" data-result="${i}">
-        <button type="button" class="pick" aria-label="Select ${escapeHTML(food.name)}"></button>
-        <button type="button" class="food-row quick-add">
-          ${foodCopy(food,portion)}
+        ${pickFood(food,portion)}
+        <button type="button" class="food-action quick-add">
+          <span class="sr-only">Choose portion for </span>${foodCopy(food,portion)}
         </button>
-        <button type="button" class="quick-plus" aria-label="Add ${escapeHTML(food.name)}, ${kcal(food,portion)} kcal">${icon("plus")}</button>
+        <button type="button" class="quick-plus" aria-label="Add ${foodLabel(food,portion)}">${icon("plus")}</button>
       </div>`).join("") : `<p class="no-results">${empty}</p>`;
-    $("results").innerHTML = (showingBrands || shownFoods.some(r => r.food.id.startsWith("off-")) ? credit : "") + rows;
+    results.innerHTML = (shownFoods.some(r => r.food.id.startsWith("off-")) ? credit : "") + rows;
     updateSelection();
-    $("results").scrollTop = 0;
+    results.scrollTop = 0;
+    const inset = resultsInset();
+    trayBody.scrollTop = search.value.trim() && trayBody.clientHeight - inset < 44 ? inset : 0;
+    if (search.value.trim()) announce(shownFoods.length ? `${shownFoods.length} ${shownFoods.length === 1 ? "result" : "results"}.` : empty);
   }
   async function searchBrands() {
     const query = search.value.trim();
@@ -681,7 +802,7 @@
     showingBrands = true;
     $("results-title").textContent = "Open Food Facts";
     shownFoods = [];
-    drawResults("Searching…");
+    drawResults("Searching Open Food Facts…");
     const timeout = setTimeout(() => {
       if (!signal.aborted) {
         requestController.abort();
@@ -725,7 +846,7 @@
   function openSheet() {
     if (dock.classList.contains("expanded")) return;
     refreshDay();
-    dismissToast();
+    pauseUndo();
     const hour = new Date().getHours();
     $("meal-picker").value = hour < 11 ? "Breakfast" : hour < 15 ? "Lunch" : hour < 17 || hour >= 21 ? "Snacks" : "Dinner";
     const known = new Map(state.recent.map(f => [f.id,f]));
@@ -738,25 +859,36 @@
     $("custom-form").reset();
     showCustom(false);
     dock.classList.add("expanded");
+    dock.setAttribute("role","dialog");
+    dock.setAttribute("aria-modal","true");
     $("grip").setAttribute("aria-expanded","true");
+    $("grip").setAttribute("aria-label","Close add food tray");
     $("shade").hidden = false;
     document.querySelector(".app").inert = true;
     dock.scrollTop = 0;
   }
   function closeSheet() {
+    if (!dock.classList.contains("expanded")) return;
     stopSearch();
+    if (dock.contains(document.activeElement)) document.activeElement.blur();
     selection.clear();
     dock.classList.remove("selecting");
     $("add-group").hidden = true;
-    if (dock.contains(document.activeElement)) document.activeElement.blur();
+    leavePortion(false);
     dock.classList.remove("expanded");
+    dock.removeAttribute("role");
+    dock.removeAttribute("aria-modal");
     $("grip").setAttribute("aria-expanded","false");
+    $("grip").setAttribute("aria-label","Recent foods");
     $("shade").hidden = true;
     document.querySelector(".app").inert = false;
     search.value = "";
+    $("grip").focus({preventScroll:true});
+    resumeUndo();
   }
+  const diaryRow = id => [...list.querySelectorAll("[data-edit]")].find(row => row.dataset.edit === id);
   function restoreRow(id) {
-    [...$("foods").querySelectorAll("[data-edit]")].find(button => button.dataset.edit === id)?.focus({ preventScroll: true });
+    diaryRow(id)?.querySelector(".edit-entry").focus({preventScroll:true});
   }
   function add(food,portion = 1) {
     addBatch([{food,portion}]);
@@ -806,83 +938,48 @@
   $("shade").addEventListener("click",closeSheet);
   $("close-sheet").addEventListener("click",closeSheet);
   window.addEventListener("keydown",event => {
-    if (event.key === "Escape" && !document.querySelector("dialog[open]") && dock.classList.contains("expanded")) closeSheet();
-  });
-  let pull;
-  // A synthesized tap can land on a result after the sheet moves up.
-  dock.addEventListener("touchstart", event => {
-    if (event.target.closest(".grip") || (!dock.classList.contains("expanded") && event.target.closest(".search-wrap"))) {
+    if (!dock.classList.contains("expanded") || document.querySelector("dialog[open]")) return;
+    if (event.key === "Escape") {
       event.preventDefault();
+      closeSheet();
+    } else if (event.key === "Tab") {
+      const controls = [...dock.querySelectorAll("button, input, select, summary, a[href]")].filter(el => !el.disabled && el.getClientRects().length);
+      const next = event.shiftKey ? controls.at(-1) : controls[0];
+      if (!controls.includes(document.activeElement) || document.activeElement === (event.shiftKey ? controls[0] : controls.at(-1))) {
+        event.preventDefault();
+        next?.focus();
+      }
     }
-  }, {passive:false});
-  dock.addEventListener("pointerdown", event => {
-    const expanded = dock.classList.contains("expanded");
-    const grip = event.target.closest(".grip");
-    if (!event.isPrimary || event.button !== 0 || (!grip && (expanded || !event.target.closest(".search-wrap")))) return;
-    event.preventDefault();
-    dock.setPointerCapture(event.pointerId);
-    pull = {id:event.pointerId, y:event.clientY, expanded, grip, height:dock.offsetHeight};
   });
-  dock.addEventListener("pointermove", event => {
-    if (pull?.id !== event.pointerId) return;
-    const delta = pull.y - event.clientY;
-    if (!pull.moving && (pull.expanded ? -delta : delta) < 6) return;
-    pull.moving = true;
-    dock.classList.add("pulling");
-    openSheet();
-    const travel = pull.expanded ? 0 : dock.offsetHeight - pull.height;
-    dock.style.setProperty("--pull",`${Math.max(0,travel-delta)}px`);
-  });
-  function endPull(event) {
-    if (pull?.id !== event.pointerId) return;
-    const {expanded, grip, moving, y} = pull;
-    pull = null;
-    dock.classList.remove("pulling");
-    dock.style.removeProperty("--pull");
-    const delta = y-event.clientY;
-    if (event.type !== "pointerup" || moving) {
-      const toggle = event.type === "pointerup" && (expanded ? -delta : delta) > 30;
-      if (expanded !== toggle) openSheet();
-      else closeSheet();
-    } else if (grip) {
-      expanded ? closeSheet() : openSheet();
-    } else {
-      // Place the input above the keyboard before iOS chooses a scroll target.
-      openSheet();
-      search.focus({preventScroll:true});
-    }
-  }
-  for (const type of ["pointerup","pointercancel","lostpointercapture"]) dock.addEventListener(type,endPull);
-  $("grip").addEventListener("click",event => {
-    if (!event.detail) dock.classList.contains("expanded") ? closeSheet() : openSheet();
-  });
+  const dockExpanded = () => dock.classList.contains("expanded");
+  const openFromGrip = () => { openSheet(); $("grip").focus({preventScroll:true}); };
+  const toggleDock = () => dockExpanded() ? closeSheet() : openFromGrip();
+  setupSheetPull(dock,closeSheet,dockExpanded);
+  $("grip").addEventListener("click",toggleDock);
   const list = $("foods");
   const selectedEntries = new Set();
   function updateDiarySelection() {
     const count = selectedEntries.size;
     list.classList.toggle("selecting",count > 0);
+    $("sheet-title").textContent = count ? "Selected entries" : "Add food";
     $("diary-actions").hidden = !count;
     $("delete-selected").textContent = `Delete ${count} ${count === 1 ? "entry" : "entries"}`;
     for (const row of list.querySelectorAll("[data-edit]")) {
-      const selected = selectedEntries.has(row.dataset.edit);
-      const art = row.querySelector(".food-art");
-      if (count) row.setAttribute("aria-pressed",String(selected));
-      else row.removeAttribute("aria-pressed");
-      if (selected && !art.dataset.original) {
-        art.dataset.original = art.innerHTML;
-        art.innerHTML = icon("check");
-      } else if (!selected && art.dataset.original) {
-        art.innerHTML = art.dataset.original;
-        delete art.dataset.original;
-      }
-      row.setAttribute("aria-label",`${count ? "Select" : "Edit"} ${row.querySelector("strong").textContent}, ${row.querySelector(".energy").textContent}`);
+      markSelection(row,count,selectedEntries.has(row.dataset.edit));
     }
   }
   function clearDiarySelection() {
+    if (!selectedEntries.size) return;
     selectedEntries.clear();
     updateDiarySelection();
   }
-  $("cancel-delete").onclick = clearDiarySelection;
+  function cancelSelection() {
+    const first = list.querySelector(".pick[aria-pressed=true]");
+    clearDiarySelection();
+    first?.focus({preventScroll:true});
+    announce("Selection cleared.");
+  }
+  $("cancel-delete").onclick = cancelSelection;
   $("delete-selected").onclick = () => {
     const key = selectedKey();
     const before = entries();
@@ -892,16 +989,11 @@
     clearDiarySelection();
     save();
     render();
+    $("grip").focus({preventScroll:true});
     toast(`Deleted ${count} ${count === 1 ? "entry" : "entries"}`, () => { state.days[key] = before; });
   };
-  list.addEventListener("keydown", event => {
-    if (event.key === " " && !event.repeat) {
-      event.preventDefault();
-      event.target.closest("[data-edit]")?.querySelector(".food-art").click();
-    }
-  });
   window.addEventListener("keydown", event => {
-    if (event.key === "Escape" && selectedEntries.size) clearDiarySelection();
+    if (event.key === "Escape" && selectedEntries.size && !document.querySelector("dialog[open]")) cancelSelection();
   });
   let drag, ignoreClick = false;
   list.addEventListener("pointerdown", event => {
@@ -909,7 +1001,7 @@
     if (!row || !event.isPrimary || event.button !== 0 || event.pointerType === "touch") return;
     ignoreClick = false;
     if (selectedEntries.size) return;
-    (event.target.closest(".food-art") || row).setPointerCapture(event.pointerId);
+    (event.target.closest("button") || row).setPointerCapture(event.pointerId);
     drag = {row, id:event.pointerId, x:event.clientX, y:event.clientY};
   });
   // Touch events let iOS keep scrolling until a hold establishes drag intent.
@@ -920,17 +1012,19 @@
     ignoreClick = false;
     if (selectedEntries.size) return;
     const {clientX:x,clientY:y,identifier} = event.touches[0];
-    drag = {row,x,y,identifier,handle:!!event.target.closest(".food-art")};
-    drag.timer = setTimeout(() => moveDrag({clientX:x,clientY:y},true),240);
+    drag = {row,x,y,identifier};
+    drag.timer = setTimeout(() => moveDrag({clientX:x,clientY:y},true),280);
   },{passive:true});
   list.addEventListener("touchmove", event => {
     const touch = event.touches[0];
     if (!drag || touch?.identifier !== drag.identifier) return;
-    if (!drag.preview && !drag.handle) {
+    // A touch that stops momentum scrolling may still belong to the browser.
+    if (!event.cancelable) return finishDrag(event);
+    if (!drag.preview) {
       if (Math.hypot(touch.clientX-drag.x,touch.clientY-drag.y) > 7) finishDrag(event);
       return;
     }
-    if (event.cancelable) event.preventDefault();
+    event.preventDefault();
     moveDrag(touch);
   },{passive:false});
   list.addEventListener("touchend", event => {
@@ -973,6 +1067,7 @@
       const preview = document.createElement("div");
       preview.className = "food-row drag-preview";
       preview.innerHTML = row.innerHTML;
+      preview.inert = true;
       preview.setAttribute("aria-hidden","true");
       Object.assign(preview.style,{left:`${rect.left}px`,top:`${rect.top}px`,width:`${rect.width}px`});
       document.body.append(preview);
@@ -1007,6 +1102,7 @@
     item.meal = meal;
     save();
     render();
+    diaryRow(item.entryId)?.classList.add("moved");
     toast(`Moved to ${meal}`, () => { item.meal = previous; });
   }
   for (const type of ["pointerup","pointercancel","lostpointercapture"]) list.addEventListener(type,finishDrag);
@@ -1014,14 +1110,15 @@
   window.addEventListener("keydown", event => { if (event.key === "Escape") finishDrag(event); });
   $("foods").addEventListener("click", event => {
     if (ignoreClick && event.detail) return;
-    const button = event.target.closest("[data-edit]");
-    if (!button) return;
-    const id = button.dataset.edit;
-    if (!selectedEntries.size && !event.target.closest(".food-art")) return openEdit(id);
+    const row = event.target.closest("[data-edit]");
+    if (!row) return;
+    const id = row.dataset.edit;
+    if (!selectedEntries.size && !event.target.closest(".pick")) return openEdit(id);
     dismissToast();
     if (selectedEntries.has(id)) selectedEntries.delete(id);
     else selectedEntries.add(id);
     updateDiarySelection();
+    announce(`${selectedEntries.size} ${selectedEntries.size === 1 ? "entry" : "entries"} selected.`);
   });
   function dismissOnBackdrop(sheet) {
     let startedOutside = false;
@@ -1035,9 +1132,75 @@
       startedOutside = false;
     });
   }
+  function setupDialogSheet(sheet) {
+    const close = () => sheet.close();
+    dismissOnBackdrop(sheet);
+    setupSheetPull(sheet,close);
+    sheet.querySelector(".grip").addEventListener("click",close);
+  }
+  function setupSheetPull(sheet,close,isExpanded = () => true) {
+    const isDock = sheet.id === "sheet";
+    const tapTarget = target => target.closest(".grip") ||
+      (isDock && !isExpanded() && target.closest(".search-wrap"));
+    let pull, skipClick;
+    // Suppress synthesized taps on a different control when the tray moves.
+    sheet.addEventListener("touchstart",event => {
+      if (tapTarget(event.target)) event.preventDefault();
+    },{passive:false});
+    sheet.addEventListener("pointerdown",event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      skipClick = false;
+      const tap = tapTarget(event.target);
+      const header = event.target.closest("[data-pull]");
+      if (!tap && (!header || event.target.closest("button,input,select,label,a"))) return;
+      if (tap) event.preventDefault();
+      sheet.setPointerCapture(event.pointerId);
+      pull = {id:event.pointerId,x:event.clientX,y:event.clientY,tap,expanded:isExpanded(),height:sheet.offsetHeight};
+    });
+    sheet.addEventListener("pointermove",event => {
+      if (pull?.id !== event.pointerId) return;
+      const drag = event.clientY - pull.y;
+      const travel = pull.expanded ? drag : -drag;
+      if (!pull.moving && (travel < 6 || travel < Math.abs(event.clientX-pull.x))) return;
+      pull.moving = true;
+      sheet.classList.add("pulling");
+      if (!pull.expanded) openSheet();
+      sheet.style.setProperty("--pull",`${Math.max(0,pull.expanded ? drag : sheet.offsetHeight - pull.height + drag)}px`);
+    });
+    function end(event) {
+      if (pull?.id !== event.pointerId) return;
+      const {x,y,tap,moving,expanded} = pull;
+      pull = null;
+      sheet.classList.remove("pulling");
+      sheet.style.removeProperty("--pull");
+      const dy = event.clientY-y;
+      const released = event.type === "pointerup";
+      skipClick = !!(tap || moving);
+      if (moving) {
+        const accepted = released && (expanded ? dy : -dy) > 30;
+        if (expanded ? accepted : !accepted) close();
+        else if (!expanded) openFromGrip();
+      } else if (tap && released && Math.hypot(event.clientX-x,dy) < 10) {
+        if (expanded) close();
+        else if (tap === $("grip")) openFromGrip();
+        else {
+          // Expand before iOS chooses where to scroll the focused input.
+          openSheet();
+          search.focus({preventScroll:true});
+        }
+      }
+    }
+    for (const type of ["pointerup","pointercancel","lostpointercapture"]) sheet.addEventListener(type,end);
+    sheet.addEventListener("click",event => {
+      if (!event.detail || !skipClick) return;
+      skipClick = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },true);
+  }
   search.addEventListener("input", () => {
     if (!$("custom-form").hidden) showCustom(false);
-    renderResults();
+    else renderResults();
   });
   search.addEventListener("keydown", event => {
     if (event.key === "Enter" && !event.isComposing && search.value.trim()) {
@@ -1053,12 +1216,18 @@
     const result = shownFoods[Number(row.dataset.result)];
     if (selection.size || event.target.closest(".pick")) toggleFood(result);
     else if (event.target.closest(".quick-plus")) add(result.food,result.portion);
-    else openEdit(null,result);
+    else openEdit(null,result,row.querySelector(".quick-add"));
   });
   $("custom-toggle").addEventListener("click", () => {
-    if (!selection.size) return showCustom($("custom-form").hidden);
+    if (!selection.size) {
+      const show = $("custom-form").hidden;
+      showCustom(show);
+      if (!show) $("custom-toggle").focus({preventScroll:true});
+      return;
+    }
     selection.clear();
     updateSelection();
+    announce("Selection cleared.");
   });
   $("custom-form").addEventListener("submit", event => {
     event.preventDefault();
@@ -1084,12 +1253,17 @@
 
   const editSheet = $("edit-sheet");
   const portionInput = $("portion");
+  const inlinePortion = $("inline-portion");
+  const portionContent = $("portion-content");
+  let editing, resultOrigin;
   const viewport = window.visualViewport;
   function fitSheetsToViewport() {
     if (!viewport) return;
     const root = document.documentElement;
     const keyboardInset = Math.max(0, root.clientHeight - viewport.height);
-    const fit = viewport.scale === 1 && keyboardInset > 80;
+    const fit = Math.abs(viewport.scale - 1) < .01 && keyboardInset > 80;
+    dock.classList.toggle("keyboard-fit",fit);
+    root.classList.toggle("short-viewport",fit && viewport.height < 320);
     root.style.setProperty("--viewport-top", fit ? `${viewport.offsetTop}px` : "0px");
     root.style.setProperty("--sheet-bottom", fit ? `${Math.max(0, keyboardInset - viewport.offsetTop)}px` : "0px");
     root.style.setProperty("--sheet-max", fit ? `${viewport.height * 0.96}px` : "88dvh");
@@ -1097,12 +1271,25 @@
   viewport?.addEventListener("resize", fitSheetsToViewport);
   viewport?.addEventListener("scroll", fitSheetsToViewport);
   fitSheetsToViewport();
-  let editing;
-  function openEdit(id, pending) {
+
+  function leavePortion(back) {
+    if (!resultOrigin) return;
+    const {button,scroll} = resultOrigin;
+    resultOrigin = null;
+    $("edit-body").append(portionContent);
+    inlinePortion.hidden = $("inline-head").hidden = true;
+    results.hidden = $("custom-toggle").hidden = search.closest(".search-wrap").hidden = false;
+    if (back) {
+      (button.isConnected ? button : search).focus({preventScroll:true});
+      if (trayBody.clientHeight) trayBody.scrollTop = scroll + resultsInset();
+      else results.scrollTop = scroll;
+    }
+  }
+  $("back-to-results").addEventListener("click", () => leavePortion(true));
+  function openEdit(id, pending, origin) {
     const item = pending || entries().find(item => item.entryId === id);
     if (!item) return;
     editing = {...item,food:{...item.food}};
-    $("edit-title").textContent = "Portion";
     $("commit").textContent = pending ? "Add" : "Save";
     $("remove-food").hidden = !!pending;
     $("edit-meal").hidden = !!pending;
@@ -1112,8 +1299,21 @@
     $("unit").disabled = !editing.food.units;
     $("unit").value = editing.food.unit || "Portions";
     portionInput.value = editing.portion ?? 1;
+    $("edit-info").replaceChildren();
     updatePreview();
-    editSheet.showModal();
+    if (pending) {
+      resultOrigin = {button:origin,scroll:results.scrollTop + trayBody.scrollTop - resultsInset()};
+      inlinePortion.append(portionContent);
+      inlinePortion.hidden = $("inline-head").hidden = false;
+      $("back-to-results").focus({preventScroll:true});
+      results.hidden = $("custom-toggle").hidden = search.closest(".search-wrap").hidden = true;
+      inlinePortion.scrollTop = 0;
+      trayBody.scrollTop = 0;
+    } else {
+      pauseUndo();
+      editSheet.showModal();
+      $("edit-body").scrollTop = 0;
+    }
   }
   function updatePreview() {
     const {food} = editing;
@@ -1124,8 +1324,8 @@
     const source = food.id.match(/^usda-(\d+)$/);
     const product = food.id.match(/^off-(\d+)$/);
     const more = $("edit-info").querySelector("details")?.open;
-    const macros = macroGoals.map(({key,label}) => `${label} ${food[key] == null ? "—" : portionFormat.format(food[key]*scale(food,validPortion))+" g"}`).join(" · ");
-    $("edit-info").innerHTML = `${macros}<details ${more?"open":""}><summary>Nutrient details</summary>${nutrients([{food,portion:validPortion}])}
+    const macros = macroGoals.map(({key,label}) => `<span>${label} ${food[key] == null ? "—" : escapeHTML(grams(food[key]*scale(food,validPortion)))}</span>`).join("");
+    $("edit-info").innerHTML = `<div class="portion-macros">${macros}</div><details ${more?"open":""}><summary>Nutrient details</summary>${nutrients([{food,portion:validPortion}])}
       ${source ? `<a target="_blank" rel="noopener" href="https://fdc.nal.usda.gov/food-details/${source[1]}/nutrients">USDA SR Legacy · ${source[1]}</a>` : ""}
       ${product ? `<a target="_blank" rel="noopener noreferrer" href="https://world.openfoodfacts.org/product/${product[1]}">Open Food Facts · ${product[1]}</a>` : ""}</details>`;
   }
@@ -1136,14 +1336,17 @@
     updatePreview();
   }
   $("close-edit").addEventListener("click", () => editSheet.close());
-  dismissOnBackdrop(editSheet);
+  setupDialogSheet(editSheet);
+  editSheet.addEventListener("close", () => {
+    if (document.querySelector("dialog[open],.dock.expanded")) return;
+    if (editing?.entryId) restoreRow(editing.entryId);
+    resumeUndo();
+  });
   $("unit").addEventListener("change", () => {
     const grams = (portionInput.valueAsNumber || 1)*weight(editing.food);
     editing.food.unit = $("unit").value;
     portionInput.value = Math.max(.001,Number((grams / weight(editing.food)).toFixed(4)));
     updatePreview();
-    portionInput.focus();
-    portionInput.select();
   });
   portionInput.addEventListener("input", updatePreview);
   $("portion-down").addEventListener("click", () => bumpPortion(-0.5));
@@ -1151,8 +1354,8 @@
   $("edit-form").addEventListener("submit", event => {
     event.preventDefault();
     const after = portionInput.valueAsNumber;
+    if (resultOrigin) return add(editing.food,after);
     editSheet.close();
-    if (!editing.entryId) return add(editing.food,after);
     const item = entries().find(row => row.entryId === editing.entryId);
     const before = {...item};
     const previousRecent = state.recent;
@@ -1182,7 +1385,7 @@
   render();
   loadFoods().catch(console.error).finally(() => {
     loading = false;
-    if (dock.classList.contains("expanded") && $("custom-form").hidden && !showingBrands) renderResults();
+    if (dockExpanded() && $("custom-form").hidden && !resultOrigin && !showingBrands) renderResults();
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(console.error);
   });
 })();
