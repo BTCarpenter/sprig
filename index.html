@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#fbf8ef" media="(prefers-color-scheme:light)">
-<meta name="theme-color" content="#181b18" media="(prefers-color-scheme:dark)">
+<meta name="theme-color" content="#191b17" media="(prefers-color-scheme:dark)">
 <title>Sprig</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -24,12 +24,24 @@
     --field-line: #ced4c5;
     --ink: #252820;
     --muted: #66685e;
+    --quiet: #777064;
+    --chevron: #91877a;
     --line: #e9e4d8;
     --forest: #28583f;
     --forest-dark: #204a34;
     --on-forest: white;
-    --grip: #b8baac;
+    --grip: #938f82;
+    --icon-ink: #414b3e;
+    --kcal-fill: #648168;
+    --kcal-track: #e9ede2;
+    --float-tint: rgb(255 253 247 / .88);
+    --float-edge: #e1dbce;
+    --float-shadow: 0 5px 18px #45362215, 0 1px 4px #4536220c;
+    --sheet-shadow: 0 -6px 26px #382d231c;
+    --shade: #29271f56;
+    --settle: 160ms cubic-bezier(.2,.7,.3,1);
     --shell: 480px;
+    --gutter: 24px;
     --safe-bottom: env(safe-area-inset-bottom,0px);
     --search-height: max(48px, 1.6rem);
     --dock-height: calc(44px + var(--search-height) + 15px + var(--safe-bottom));
@@ -48,10 +60,10 @@
   .symbols { display: none; }
   .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   .app { max-width: var(--shell); min-height: 100dvh; margin-inline: auto; background: var(--paper); box-shadow: 0 0 55px #24311a0b; }
-  main { container:diary / inline-size; padding:calc(14px + env(safe-area-inset-top)) 24px calc(var(--dock-height) + 24px); }
+  main { container:diary / inline-size; padding:calc(14px + env(safe-area-inset-top)) var(--gutter) calc(var(--dock-height) + 24px); }
   .date-bar { display:flex; align-items:center; justify-content:space-between; margin:-6px 0 8px; color:var(--forest-dark); text-align:center; }
   .date-bar .icon { width:16px; height:16px; }
-  .date-bar label { position:relative; display:grid; place-items:center; min-height:44px; padding:6px 10px; font-size:.9375rem; font-weight:650; }
+  .date-bar label { position:relative; display:grid; place-items:center; min-height:44px; padding:6px 10px; font-size:1rem; font-weight:650; }
   .date-bar input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
   .date-bar label:focus-within { outline:2px solid var(--forest); border-radius:10px; }
   .icon-button { width: 44px; height: 44px; display: grid; place-items: center; flex: none; border: 0; border-radius: 12px; background: transparent; }
@@ -66,21 +78,21 @@
   .gauge { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; }
   .gauge svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
   .gauge circle { fill: none; }
-  .arc { stroke-linecap: round; transition: stroke-dasharray .28s ease; }
+  .arc { stroke-linecap: round; }
   .arc[stroke-dasharray="0 100"] { stroke-opacity: 0; }
-  .calorie-gauge .track { stroke: #e9ede2; }
-  .calorie-gauge .arc { stroke: var(--forest); }
+  .calorie-gauge .track { stroke:var(--kcal-track); }
+  .calorie-gauge .arc { stroke:var(--kcal-fill); }
   .gauge-copy { position: relative; text-align: center; }
-  .gauge-copy strong { display:block; color:var(--forest-dark); font-size:min(2.125rem,25cqi); line-height:1; letter-spacing:-.065em; font-variant-numeric:tabular-nums; }
+  .gauge-copy strong { display:block; color:var(--forest-dark); font-size:min(2.25rem,24cqi,calc(135cqi / var(--kcal-chars,5))); line-height:1; letter-spacing:-.06em; font-variant-numeric:tabular-nums; }
   .gauge-copy span { display:block; margin-top:5px; color:var(--muted); font-size:.75rem; }
-  .gauge-copy .consumed { margin-top:8px; font-size:.8125rem; color:var(--ink); font-variant-numeric:tabular-nums; }
+  .gauge-copy .consumed { margin-top:7px; font-size:.8125rem; color:var(--quiet); font-variant-numeric:tabular-nums; }
   .macros { display:grid; }
-  .macro { display:flex; align-items:center; gap:9px; min-height:44px; text-align:left; background:none; border:0; border-radius:10px; padding:0; }
+  .macro { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:9px; min-height:44px; text-align:left; background:none; border:0; border-radius:10px; padding:0; }
   .macro:active { background:var(--selected); }
   #sources { inset:0; margin:0; width:100%; height:100%; max-height:none; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; }
   #sources[open] { display:grid; place-items:center; }
   #source-backdrop { position:absolute; inset:0; width:100%; height:100%; border:0; background:transparent; touch-action:manipulation; }
-  #source-panel { position:relative; width:min(calc(100% - 32px),380px); max-height:70dvh; overflow:auto; overscroll-behavior:contain; padding:18px; border-radius:20px; background:var(--paper); box-shadow:0 12px 45px #1e2c1f22; }
+  #source-panel { position:relative; width:min(calc(100% - 32px),380px); max-height:70dvh; overflow:auto; overscroll-behavior:contain; padding:18px; border-radius:20px; background:var(--paper); box-shadow:var(--sheet-shadow); }
   #sources .sheet-head { justify-content:flex-start; gap:10px; }
   #sources .sheet-head h2 { font-size:1.3125rem; }
   #sources .icon-button { margin-left:auto; }
@@ -89,42 +101,58 @@
   #source-list li { padding-block:6px; }
   #source-list .food-copy::after { content:""; display:block; height:4px; margin-top:6px; border-radius:4px; background:linear-gradient(to right,var(--fill) var(--share),var(--track) var(--share)); }
   #source-note:empty { display:none; }
-  .macro .gauge { width: 33px; flex: none; }
-  .macro, #source-list, #split-bar span { --fill:var(--macro-color); --track:var(--macro-track); }
+  .macro .gauge { width:33px; }
+  [data-nutrient=protein] { --fill:#618568; --track:#e9ede3; }
+  [data-nutrient=carbs] { --fill:#aa704c; --track:#f5eadf; }
+  [data-nutrient=fat] { --fill:#8976a2; --track:#eee8f2; }
+  [data-nutrient=Fiber] { --fill:#557f86; --track:#e3edec; }
   #split-bar span { background:var(--fill); }
   .macro .track { stroke:var(--track); }
   .macro .arc { stroke:var(--fill); }
-  .macro strong { display:block; font-size:.875rem; line-height:1.2; }
-  .macro small { display:block; margin-top:2px; color:var(--muted); font-size:.8125rem; }
+  .macro.exceeded .gauge::after { content:"+"; position:relative; color:var(--fill); font-size:13px; font-weight:700; line-height:1; }
+  .macro strong { display:block; font-size:.875rem; line-height:1.2; overflow-wrap:anywhere; }
+  .macro small { display:block; margin-top:2px; color:var(--muted); font-size:.8125rem; line-height:1.25; font-variant-numeric:tabular-nums; }
   .food-list { list-style:none; margin:16px 0 0; border-radius:18px; background:var(--surface); padding:2px 13px; }
   .food-list:empty { display:none; }
-  .food-list li:first-child, .meal-divider + .logged-food { border-top:none; }
-  .meal-divider { display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; padding:12px 0 3px; font-size:.8125rem; font-weight:650; color:var(--muted); }
+  .meal-divider { display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; padding:12px 0 4px; font-size:.8125rem; font-weight:650; color:var(--muted); }
+  .meal-divider:not(:first-child) { margin-top:6px; }
   .meal-divider span { font-variant-numeric:tabular-nums; font-weight:400; }
   #meal-picker { background-color:var(--soft); color:var(--forest); border:0; font-weight:600; }
-  .food-row { border-top:1px solid var(--line); min-height:56px; display:flex; align-items:center; gap:9px; }
-  .food-art { width: 35px; height: 35px; flex: none; display: grid; place-items: center; background: var(--tile, #ebefdd); border-radius: 10px; color: #414b3e; }
+  .food-row { min-height:56px; display:flex; align-items:center; gap:9px; }
+  .food-art { width:35px; height:35px; flex:none; display:grid; place-items:center; background:var(--tile,#ebefdd); border-radius:10px; color:var(--icon-ink); }
   .food-art .icon { width: 21px; height: 21px; stroke-width: 1.45; }
   .food-copy { min-width: 0; flex: 1; overflow-wrap: anywhere; }
   .food-copy strong { display:block; font-size:.9375rem; font-weight:650; line-height:1.22; }
-  .food-copy small { display:block; margin-top:3px; color:var(--muted); font-size:.8125rem; }
+  .food-copy small { display:block; margin-top:3px; color:var(--quiet); font-size:.8125rem; }
   .energy { font-size:.9375rem; font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; }
-  .energy small { color:var(--muted); font-size:.75rem; font-weight:500; }
+  .energy small { color:var(--quiet); font-size:.75rem; font-weight:450; }
   .logged-food { user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
   .food-list.selecting .row-arrow { visibility:hidden; }
   #diary-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:space-between; padding-top:14px; }
   .dock:has(#diary-actions:not([hidden])) :is(.grip,.search-line) { display:none; }
   .food-list.dragging { overflow-anchor:none; }
   .drag-source { opacity:.3; }
-  .drag-preview { position:fixed; z-index:5; pointer-events:none; background:var(--surface); border:0; border-radius:12px; box-shadow:0 6px 24px #2035282b; }
-  .drop-zone { background:var(--selected); border-radius:8px; }
+  .drag-preview { position:fixed; z-index:5; pointer-events:none; background:var(--surface); border:0; border-radius:12px; box-shadow:var(--float-shadow); }
+  .removing-row { position:fixed; z-index:1; gap:0; margin:0; pointer-events:none; }
+  .drop-zone { --quiet:var(--muted); background:var(--selected); border-radius:8px; }
   .empty-meal { display:none; align-items:center; min-height:48px; margin:6px 0; padding:0 12px; background:var(--soft); color:var(--forest); border-radius:11px; font-size:.875rem; font-weight:600; }
   .food-list.dragging .empty-meal { display:flex; }
   .empty-meal.drop-zone { background:var(--forest); color:var(--on-forest); }
   #edit-meal { margin-bottom:12px; width:100%; }
-  .row-arrow { width: 13px; height: 13px; color: var(--muted); }
-  .dock { position:fixed; z-index:4; bottom:0; left:50%; transform:translate(-50%,var(--pull,0px)); width:min(100%,var(--shell)); padding:0 24px calc(15px + env(safe-area-inset-bottom)); background:var(--paper); border-radius:22px 22px 0 0; overflow:hidden; }
-  .dock.expanded { container:tray / size; display:flex; flex-direction:column; top:calc(var(--viewport-top,0px) + max(10svh,env(safe-area-inset-top))); padding-bottom:calc(var(--sheet-bottom,0px) + 15px + var(--safe-bottom)); box-shadow:0 -12px 45px #1e2c1f22; }
+  .row-arrow { width:13px; height:13px; color:var(--chevron); }
+  .dock { position:fixed; z-index:4; bottom:0; left:50%; transform:translate(-50%,var(--pull,0px)); width:min(100%,var(--shell)); padding:0 var(--gutter) calc(15px + var(--safe-bottom)); border-radius:22px 22px 0 0; }
+  .dock:not(.expanded,:has(#diary-actions:not([hidden])))::before { content:""; position:absolute; z-index:-1; pointer-events:none; inset:12px var(--gutter) calc(9px + var(--safe-bottom)); border:1px solid var(--float-edge); border-radius:19px; background:var(--surface); box-shadow:var(--float-shadow); }
+  .dock:not(.expanded) .search-wrap { border-color:transparent; background:transparent; }
+  .dock:not(.expanded) .search-wrap:focus-within { outline-offset:-3px; }
+  .dock:not(.expanded) .grip::after { transform:translateY(5px); }
+  @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+    .dock:not(.expanded,:has(#diary-actions:not([hidden])))::before { background:var(--float-tint); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
+  }
+  @media (prefers-contrast:more), (prefers-reduced-transparency:reduce), (forced-colors:active) {
+    .dock:not(.expanded,:has(#diary-actions:not([hidden])))::before { background:var(--surface); border-color:var(--field-line); -webkit-backdrop-filter:none; backdrop-filter:none; }
+  }
+  .dock:has(#diary-actions:not([hidden])), .dock.expanded { background:var(--paper); }
+  .dock.expanded { container:tray / size; display:flex; flex-direction:column; top:calc(var(--viewport-top,0px) + max(10svh,env(safe-area-inset-top))); padding-bottom:calc(var(--sheet-bottom,0px) + 15px + var(--safe-bottom)); box-shadow:var(--sheet-shadow); overflow:hidden; }
   .dock.expanded.keyboard-fit { --safe-bottom:0px; }
   .dock.expanded :is(.grip,.search-line,.recents-head) { flex:none; }
   .dock.expanded :is(#results,#custom-form) { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
@@ -143,10 +171,11 @@
   .dock:not(.expanded) :is(#close-sheet,#tray-body) { display:none; }
   .grip { display:grid; place-items:center; width:100%; height:44px; border:0; background:none; cursor:grab; touch-action:none; }
   .grip::after { content:""; width:34px; height:4px; background:var(--grip); border-radius:3px; }
+  .grip:focus-visible { outline:none; }
+  .grip:focus-visible::after { outline:2px solid var(--forest); outline-offset:5px; }
   .dock:not(.expanded) .search-line { touch-action:none; }
-  #shade { position:fixed; inset:0; background:#1d281e66; z-index:3; }
+  #shade { position:fixed; inset:0; background:var(--shade); z-index:3; }
   html:has(.dock.expanded), body:has(.dock.expanded) { overflow:hidden; overscroll-behavior:none; }
-  @media (prefers-reduced-motion:no-preference) { .dock:not(.pulling) { transition:transform .16s ease-out; } }
   .primary { display:flex; width:100%; justify-content:center; align-items:center; gap:9px; background:var(--forest); color:var(--on-forest); border:1px solid transparent; border-radius:14px; min-height:50px; padding:8px 12px; font-size:1rem; font-weight:680; }
   .primary:hover { background: var(--forest-dark); }
   .primary:focus-visible { outline-color:var(--on-forest); outline-offset:-4px; }
@@ -155,8 +184,8 @@
   .toast p { flex:1; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
   .undo { border:0; background:none; color:#e1edc6; min-height:44px; padding:4px 9px; border-radius:8px; font-weight:700; }
   .undo:focus-visible { outline-color: white; }
-  dialog { position: fixed; inset: auto 0 var(--sheet-bottom, 0px); margin: 0 auto; width: min(100%, var(--shell)); max-width: none; max-height: min(var(--sheet-max, 88dvh), 720px); overflow: auto; overscroll-behavior: contain; padding: 12px 24px calc(20px + env(safe-area-inset-bottom)); border: 1px solid var(--line); border-bottom: 0; border-radius: 24px 24px 0 0; background: var(--paper); color: var(--ink); box-shadow: 0 -12px 45px #1e2c1f22; }
-  dialog::backdrop { background: #1d281e66; }
+  dialog { position: fixed; inset: auto 0 var(--sheet-bottom, 0px); margin: 0 auto; width: min(100%, var(--shell)); max-width: none; max-height: min(var(--sheet-max, 88dvh), 720px); overflow: auto; overscroll-behavior: contain; padding: 12px var(--gutter) calc(20px + var(--safe-bottom)); border: 1px solid var(--line); border-bottom: 0; border-radius: 24px 24px 0 0; background: var(--paper); color: var(--ink); box-shadow:var(--sheet-shadow); }
+  dialog::backdrop { background:var(--shade); }
   body:has(dialog[open]) { overflow: hidden; }
   .sheet-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
   .sheet-head h2 { font-size:1.5rem; letter-spacing:-.035em; overflow-wrap:anywhere; }
@@ -188,7 +217,8 @@
   #unit { min-width:0; flex:1 0 6rem; }
   .macro-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .result, .logged-food, .drag-preview { display:flex; align-items:center; gap:0; }
-  .result { border-top:1px solid var(--line); }
+  :where(.result,.logged-food,#source-list li) { position:relative; }
+  :is(.result,.logged-food + .logged-food,#source-list li + li)::before { content:""; position:absolute; inset:0 0 auto 44px; height:1px; background:var(--line); pointer-events:none; }
   .result .quick-add { padding-right:4px; }
   .result button, .pick, .food-action { border:0; }
   .pick { flex:none; display:grid; place-items:center; width:44px; min-height:46px; padding:0 9px 0 0; background:none; border-radius:9px; }
@@ -198,7 +228,8 @@
   .pick[aria-pressed=true] .food-art { background:var(--forest); }
   .food-action { display:flex; align-items:center; gap:8px; flex:1; min-width:0; min-height:56px; padding:8px 0; background:none; text-align:left; border-radius:6px; }
   .food-action[aria-pressed] .sr-only { display:none; }
-  .selecting :is(.result,.logged-food):has(.pick[aria-pressed=true]) { background:var(--selected); border-radius:8px; border-color:transparent; }
+  .selecting :is(.result,.logged-food):has(.pick[aria-pressed=true]) { --quiet:var(--muted); background:var(--selected); border-radius:8px; }
+  .selecting :is(.result,.logged-food):has(> .pick[aria-pressed=true])::before { visibility:hidden; }
   .selecting .quick-add { padding-right:8px; }
   .selecting .quick-plus { display:none; }
   #add-group { margin-top:10px; flex:none; }
@@ -215,10 +246,11 @@
   .danger { color: #874a3e; background: #f2e8df; min-height: 50px; padding-inline: 15px; border-radius: 13px; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
   @media (hover:hover) {
+    .food-action:hover { --quiet:var(--muted); }
     .icon-button:enabled:hover, .food-action:hover, .pick:hover, .text-button:not(.danger):hover, .quick-plus:hover { background:var(--hover); }
   }
   @media (max-width: 365px) {
-    main, .dock, dialog { padding-inline:16px; }
+    :root { --gutter:16px; }
     .overview { padding-inline: 9px; gap:10px; }
     .macro { gap: 5px; }
     .macro .gauge { width: 27px; }
@@ -230,7 +262,7 @@
     .macros { grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr)); gap:10px; }
     .date-bar label { padding-inline:4px; }
   }
-  .result, .logged-food, .drag-preview, #source-panel, #custom-form, #portion-content, #targets-form { container-type:inline-size; }
+  .result, .logged-food, .drag-preview, .removing-row, #source-panel, #custom-form, #portion-content, #targets-form { container-type:inline-size; }
   @container (width < 15.5rem) {
     .food-action { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px; }
     .food-action .food-copy, .food-action .energy { grid-column:1; }
@@ -251,50 +283,61 @@
     .recents-head { gap:5px; }
   }
   @media (prefers-reduced-motion:no-preference) {
+    .arc { transition:stroke-dasharray 260ms ease-out, stroke-opacity 180ms ease-out; }
+    :is(.dock,#targets,#edit-sheet):not(.pulling) { transition:transform var(--settle); }
     .pick[aria-pressed=true] > svg { animation:checked .16s ease-out; }
-    .logged-food.moved { animation:placed .4s ease-out; }
     #inline-portion:not([hidden]) { animation:portion .14s ease-out; }
     @keyframes checked { from { opacity:0; transform:scale(.65); } }
-    @keyframes placed { from { background:var(--selected); transform:translateY(-3px); } }
     @keyframes portion { from { opacity:.6; transform:translateX(6px); } }
   }
   @media (prefers-color-scheme:dark) {
     :root {
       color-scheme:dark;
-      --paper:#181b18;
-      --ink:#f1f0e8;
-      --muted:#b3b8af;
-      --line:#363c35;
+      --paper:#191b17;
+      --ink:#f4efe4;
+      --muted:#c3bdb0;
+      --quiet:#aaa294;
+      --chevron:#938c80;
+      --line:#383b33;
       --forest:#a0d3ac;
       --forest-dark:#c0e6c5;
-      --surface:#262c25;
-      --field:var(--surface);
-      --soft:#313c32;
+      --surface:#252822;
+      --field:#20231d;
+      --soft:#313930;
       --selected:#364e3c;
       --hover:#384337;
       --field-line:#515c4e;
       --on-forest:#142619;
       --grip:#747e71;
-      background:#101210;
+      --icon-ink:#d5ddc8;
+      --kcal-fill:#a4cbaa;
+      --kcal-track:#455146;
+      --float-tint:rgb(37 40 34 / .9);
+      --float-edge:#45493e;
+      --float-shadow:0 5px 18px #0b0c0a70, 0 1px 4px #0b0c0a40;
+      --sheet-shadow:0 -6px 26px #090a0859;
+      --shade:#0b0d09a0;
+      background:#11130f;
     }
-    .calorie-gauge .track { stroke:#3b483c; }
-    .macro, #source-list, #split-bar span {
-      --track:color-mix(in srgb,var(--macro-color) 21%,var(--surface));
-      --fill:color-mix(in srgb,var(--macro-color) 66%,white);
-    }
-    .food-art { background:#384537; color:#c9dec2; }
+    [data-nutrient=protein] { --fill:#a4cbaa; --track:#465349; }
+    [data-nutrient=carbs] { --fill:#dba786; --track:#53453a; }
+    [data-nutrient=fat] { --fill:#c0add7; --track:#4b4355; }
+    [data-nutrient=Fiber] { --fill:#94c4c9; --track:#405053; }
+    .food-art { background:#383e33; background:color-mix(in srgb,var(--tile) 12%,#282e25); }
     .danger { color:#ffb9a9; background:#492f29; }
     .toast { background:#38473a; }
-    dialog::backdrop { background:#06090699; }
-    #shade { background:#06090699; }
   }
   @media (prefers-contrast:more) {
-    :root { --field-line:var(--ink); --muted:var(--ink); --grip:var(--ink); --line:var(--ink); }
+    :root { --field-line:var(--ink); --muted:var(--ink); --quiet:var(--ink); --chevron:var(--ink); --grip:var(--ink); --line:var(--ink); --float-edge:var(--ink); --kcal-fill:var(--ink); }
     .overview, .food-list, .text-button, .quick-plus, #meal-picker, .stepper .icon-button, .sheet-head .icon-button { outline:1px solid currentColor; outline-offset:-1px; }
     .macro, #source-list { --fill:var(--ink); --track:color-mix(in srgb,var(--ink) 20%,var(--surface)); }
   }
-  @media (forced-colors:active) { select { appearance:auto; background-image:none; padding-right:8px; } }
-  @media (prefers-reduced-motion: reduce) { .arc { transition: none; } }
+  @media (forced-colors:active) {
+    select { appearance:auto; background-image:none; padding-right:8px; }
+    .dock::before { border-color:ButtonText; }
+    .gauge .track { stroke:GrayText; }
+    .gauge .arc { stroke:ButtonText; }
+  }
   #sheet [data-pull], #edit-sheet .sheet-head, #targets .sheet-head { touch-action:none; }
   #inline-head { display:flex; align-items:center; gap:10px; flex:1; min-width:0; }
   #inline-title { font-size:1.125rem; overflow-wrap:anywhere; }
@@ -304,9 +347,6 @@
     transform:translateY(var(--pull,0px));
   }
   :is(#targets,#edit-sheet) :is(.grip,.sheet-head) { flex:none; }
-  @media (prefers-reduced-motion:no-preference) {
-    :is(#targets,#edit-sheet):not(.pulling) { transition:transform .16s ease-out; }
-  }
   /* A short keyboard viewport can't spare a fixed header above the form. */
   .short-viewport :is(#targets,#edit-sheet)[open] { display:block; overflow-y:auto; padding-bottom:8px; }
 </style>
@@ -343,7 +383,7 @@
       </nav>
       <section class="overview" aria-label="Nutrition summary">
           <button class="gauge calorie-gauge" id="open-targets" aria-haspopup="dialog" title="Edit daily targets">
-            <svg viewBox="0 0 152 152" aria-hidden="true"><circle class="track" cx="76" cy="76" r="67" stroke-width="10"/><circle id="calorie-arc" class="arc" cx="76" cy="76" r="67" stroke-width="10" pathLength="100" stroke-dasharray="0 100"/></svg>
+            <svg viewBox="0 0 152 152" aria-hidden="true"><circle class="track" cx="76" cy="76" r="67" stroke-width="9"/><circle id="calorie-arc" class="arc" cx="76" cy="76" r="67" stroke-width="9" pathLength="100" stroke-dasharray="0 100"/></svg>
             <span class="gauge-copy"><strong id="remaining">2,000</strong><span id="remaining-label">kcal remaining</span><span class="consumed"><b id="eaten">0</b> eaten</span></span>
             <span class="sr-only">Edit daily targets</span>
           </button>
@@ -452,13 +492,15 @@
   const escapeHTML = text => String(text).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const format = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
   const portionFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
+  const motion = matchMedia("(prefers-reduced-motion:no-preference)");
+  const animate = (element,frames,duration) => element?.animate(frames,{duration,easing:"cubic-bezier(.2,.7,.3,1)"});
   const storageKey = "sprig-food-diary-v1";
   let targets = {kcal:2000,protein:24,carbs:48,fat:28,Fiber:28};
   const macroGoals = [
-    { key: "protein", label: "Protein", energy:4, color: "#5f8868", track: "#e8eee1" },
-    { key: "carbs", label: "Carbs", energy:4, color: "#b86a36", track: "#f6e9db" },
-    { key: "fat", label: "Fat", energy:9, color: "#8973ae", track: "#f0eaf7" },
-    { key: "Fiber", label: "Fiber", color: "#508e99", track: "#e1eff0" }
+    { key: "protein", label: "Protein", energy:4 },
+    { key: "carbs", label: "Carbs", energy:4 },
+    { key: "fat", label: "Fat", energy:9 },
+    { key: "Fiber", label: "Fiber" }
   ];
   const dayKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   const shift = (date, count) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + count, 12);
@@ -545,7 +587,7 @@
 
   const split = macroGoals.filter(m => m.energy);
   const gramGoal = (values,m) => m.energy ? values.kcal * values[m.key] / (100*m.energy) : values.Fiber;
-  $("split-bar").innerHTML = split.map(m => `<span style="--macro-color:${m.color}" id="bar-${m.key}"></span>`).join("");
+  $("split-bar").innerHTML = split.map(m => `<span data-nutrient="${m.key}" id="bar-${m.key}"></span>`).join("");
   $("split").innerHTML = split.map(({key,label}) => `
     <label for="target-${key}">${label} (%)<output id="grams-${key}"></output>
       <input id="target-${key}" type="number" min="0" max="100" required inputmode="numeric">
@@ -599,9 +641,9 @@
     $("targets").close();
     render();
   };
-  $("macros").innerHTML = macroGoals.map(({key, label, color, track}) => `
-    <button type="button" class="macro" data-nutrient="${key}" aria-haspopup="dialog" aria-controls="sources" style="--macro-color:${color};--macro-track:${track}">
-      <span class="gauge" aria-hidden="true"><svg viewBox="0 0 36 36"><circle class="track" cx="18" cy="18" r="14" stroke-width="4"/><circle id="${key}-arc" class="arc" cx="18" cy="18" r="14" stroke-width="4" pathLength="100" stroke-dasharray="0 100"/></svg></span>
+  $("macros").innerHTML = macroGoals.map(({key, label}) => `
+    <button type="button" class="macro" data-nutrient="${key}" aria-haspopup="dialog" aria-controls="sources">
+      <span class="gauge" aria-hidden="true"><svg viewBox="0 0 36 36"><circle class="track" cx="18" cy="18" r="14" stroke-width="3.5"/><circle id="${key}-arc" class="arc" cx="18" cy="18" r="14" stroke-width="3.5" pathLength="100" stroke-dasharray="0 100"/></svg></span>
       <span><strong>${label}</strong><small id="${key}-value"></small></span>
     </button>`).join("");
 
@@ -611,7 +653,7 @@
   $("macros").addEventListener("click", event => {
     const button = event.target.closest("[data-nutrient]");
     if (!button) return;
-    const {key,label,color,track} = macroGoals.find(m => m.key === button.dataset.nutrient);
+    const {key,label} = macroGoals.find(m => m.key === button.dataset.nutrient);
     const foods = new Map();
     let total = 0, missing = 0;
     for (const {food,portion} of entries()) {
@@ -625,8 +667,7 @@
     }
     $("source-title").textContent = label;
     $("source-total").textContent = grams(total);
-    $("source-list").style.setProperty("--macro-color",color);
-    $("source-list").style.setProperty("--macro-track",track);
+    $("source-list").dataset.nutrient = key;
     $("source-list").innerHTML = [...foods.values()].sort((a,b) => b.amount-a.amount)
       .map(({food,amount}) => `<li class="food-row">
         ${tile(food)}<span class="food-copy" style="--share:${100*amount/total}%"><strong>${escapeHTML(food.name)}</strong></span>
@@ -656,15 +697,20 @@
     const goal = targets.kcal;
     const total = items.reduce((sum, {food, portion}) => sum + kcal(food, portion), 0);
     $("eaten").textContent = number(total);
-    $("remaining").textContent = number(Math.abs(goal - total));
+    const remaining = number(Math.abs(goal - total));
+    $("remaining").textContent = remaining;
+    $("remaining").style.setProperty("--kcal-chars",remaining.length);
     $("remaining-label").textContent = total > goal ? "kcal over goal" : "kcal remaining";
     $("calorie-arc").setAttribute("stroke-dasharray", arc(total, goal));
     for (const macro of macroGoals) {
       const {key,label} = macro;
       const goal = gramGoal(targets,macro);
       const value = items.reduce((sum, {food, portion = 1}) => sum + (food[key] ?? 0) * scale(food,portion), 0);
+      const over = goal > 0 && value > goal;
       $(`${key}-value`).textContent = goal ? `${number(value)} / ${number(goal)} g` : `${number(value)} g`;
-      $(`${key}-value`).closest("button").setAttribute("aria-label",`${label}, ${number(value)}${goal ? " of "+number(goal) : ""} grams. Show sources`);
+      const button = $(`${key}-value`).closest("button");
+      button.classList.toggle("exceeded",over);
+      button.setAttribute("aria-label",`${label}, ${number(value)}${goal ? " of "+number(goal) : ""} grams.${over ? " Over goal." : ""} Show sources`);
       $(`${key}-arc`).setAttribute("stroke-dasharray", goal ? arc(value, goal) : "0 100");
     }
     $("save-error").textContent = unavailable ? "Changes not saved" : "";
@@ -682,6 +728,42 @@
       return `<li class="meal-divider" data-meal="${meal}">${meal}<span>${number(total)} kcal</span></li>${rows(group)}`;
     }).join("");
     if (selectedEntries.size) updateDiarySelection();
+  }
+
+  function showAddedRows(ids) {
+    if (!motion.matches) return;
+    for (const row of list.querySelectorAll(".logged-food")) {
+      if (ids.has(row.dataset.edit)) animate(row,[{opacity:.55,transform:"translateY(4px)"},{opacity:1,transform:"none"}],160);
+    }
+  }
+  // Render immediately; only inert paint copies of visible deleted rows linger.
+  function renderRemoval(ids) {
+    if (!motion.matches) return render();
+    const visible = [...list.querySelectorAll(".logged-food")].map(row => [row,row.getBoundingClientRect()])
+      .filter(([,rect]) => rect.bottom > 0 && rect.top < innerHeight);
+    const positions = new Map();
+    for (const [row,rect] of visible) {
+      if (!ids.has(row.dataset.edit)) {
+        positions.set(row.dataset.edit,rect.top);
+        continue;
+      }
+      const ghost = document.createElement("div");
+      ghost.className = "food-row removing-row";
+      ghost.inert = true;
+      ghost.setAttribute("aria-hidden","true");
+      ghost.innerHTML = row.innerHTML;
+      Object.assign(ghost.style,{left:`${rect.left}px`,top:`${rect.top}px`,width:`${rect.width}px`});
+      document.body.append(ghost);
+      // The divider and controls disappear from the real list synchronously.
+      const fade = animate(ghost,[{opacity:.48,transform:"none"},{opacity:0,transform:"translateY(-5px)"}],120);
+      fade.finished.then(() => ghost.remove(), () => ghost.remove());
+    }
+    render();
+    const shifted = [...list.querySelectorAll(".logged-food")].filter(row => positions.has(row.dataset.edit))
+      .map(row => [row,positions.get(row.dataset.edit) - row.getBoundingClientRect().top]);
+    for (const [row,dy] of shifted) {
+      if (Math.abs(dy) > 1) animate(row,[{transform:`translateY(${Math.sign(dy)*Math.min(Math.abs(dy),16)}px)`},{transform:"none"}],150);
+    }
   }
 
   let timer, undoAction;
@@ -714,10 +796,17 @@
   }
   $("undo").addEventListener("click", () => {
     if (!undoAction) return;
+    const before = new Set(entries().map(item => item.entryId));
     undoAction();
     dismissToast();
     save();
-    render();
+    const after = new Set(entries().map(item => item.entryId));
+    const removed = new Set([...before].filter(id => !after.has(id)));
+    if (removed.size) renderRemoval(removed);
+    else {
+      render();
+      showAddedRows(new Set([...after].filter(id => !before.has(id))));
+    }
     announce(unavailable ? "Change undone, but not saved to this device." : "Change undone.");
     $("grip").focus({ preventScroll: true });
   });
@@ -866,6 +955,11 @@
     $("shade").hidden = false;
     document.querySelector(".app").inert = true;
     dock.scrollTop = 0;
+    // Leave the tray and input in their final geometry before the keyboard opens.
+    if (motion.matches && !dock.classList.contains("pulling")) {
+      animate($("shade"),[{opacity:0},{opacity:1}],170);
+      animate(results,[{opacity:.55},{opacity:1}],175);
+    }
   }
   function closeSheet() {
     if (!dock.classList.contains("expanded")) return;
@@ -900,12 +994,14 @@
     const previousEntries = entries();
     const previousRecent = state.recent;
     const ids = new Set(batch.map(({food}) => food.id));
-    state.days[key] = previousEntries.concat(batch.map(({food,portion}) => ({entryId:newId(),food,portion,meal})));
+    const added = batch.map(({food,portion}) => ({entryId:newId(),food,portion,meal}));
+    state.days[key] = previousEntries.concat(added);
     const recent = batch.map(({food,portion}) => ({...food,lastAmount:portion,uses:(food.uses || 0)+1}));
     state.recent = recent.concat(previousRecent.filter(item => !ids.has(item.id))).slice(0,20);
     closeSheet();
     save();
     render();
+    showAddedRows(new Set(added.map(item => item.entryId)));
     toast(`Added ${batch.length === 1 ? batch[0].food.name : batch.length+" foods"}`, () => {
       state.days[key] = previousEntries;
       state.recent = previousRecent;
@@ -913,10 +1009,17 @@
   }
   function selectDay(date) {
     if (!Number.isFinite(date.getTime()) || date > today()) return;
+    const changed = dayKey(date) !== selectedKey();
     clearDiarySelection();
     dismissToast();
     selectedDate = date;
     render();
+    if (changed && motion.matches) {
+      for (const element of [$("date-label"), document.querySelector(".gauge-copy"), $("macros"), list]) {
+        element.getAnimations().forEach(animation => animation.cancel());
+        animate(element,[{opacity:.7},{opacity:1}],145);
+      }
+    }
   }
   $("previous").onclick = () => selectDay(shift(selectedDate,-1));
   $("next").onclick = () => selectDay(shift(selectedDate,1));
@@ -985,10 +1088,11 @@
     const before = entries();
     const count = selectedEntries.size;
     if (!count) return;
-    state.days[key] = before.filter(item => !selectedEntries.has(item.entryId));
+    const removed = new Set(selectedEntries);
+    state.days[key] = before.filter(item => !removed.has(item.entryId));
     clearDiarySelection();
     save();
-    render();
+    renderRemoval(removed);
     $("grip").focus({preventScroll:true});
     toast(`Deleted ${count} ${count === 1 ? "entry" : "entries"}`, () => { state.days[key] = before; });
   };
@@ -1097,12 +1201,15 @@
     document.querySelectorAll(".drop-zone").forEach(el => el.classList.remove("drop-zone"));
     list.classList.remove("dragging");
     const item = entries().find(entry => entry.entryId === row.dataset.edit);
-    if (!item || !meal || meal === item.meal) return;
+    const settle = target => {
+      if (motion.matches) animate(target,[{opacity:.65,transform:"translateY(-4px)"},{opacity:1,transform:"none"}],180);
+    };
+    if (!item || !meal || meal === item.meal) return settle(row);
     const previous = item.meal;
     item.meal = meal;
     save();
     render();
-    diaryRow(item.entryId)?.classList.add("moved");
+    settle(diaryRow(item.entryId));
     toast(`Moved to ${meal}`, () => { item.meal = previous; });
   }
   for (const type of ["pointerup","pointercancel","lostpointercapture"]) list.addEventListener(type,finishDrag);
@@ -1378,7 +1485,7 @@
     editSheet.close();
     state.days[key].splice(index, 1);
     save();
-    render();
+    renderRemoval(new Set([item.entryId]));
     $("grip").focus({ preventScroll: true });
     toast(`Removed ${item.food.name}`, () => state.days[key].splice(index, 0, item));
   });
