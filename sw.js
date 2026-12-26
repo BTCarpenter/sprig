@@ -1,4 +1,4 @@
-const shell = "sprig-shell-19";
+const shell = "sprig-shell-20";
 self.addEventListener("install", event => event.waitUntil(
   caches.open(shell).then(cache => cache.addAll(["./","./index.html","./catalog.js","./packaged.js","./manifest.webmanifest","./sprig.svg","./apple-touch-icon.png","./sprig-192.png","./sprig-512.png"]))
     .then(() => self.skipWaiting())

@@ -141,15 +141,16 @@
   #edit-meal { margin-bottom:12px; width:100%; }
   .row-arrow { width:13px; height:13px; color:var(--chevron); }
   .dock { position:fixed; z-index:4; bottom:0; left:50%; transform:translate(-50%,var(--pull,0px)); width:min(100%,var(--shell)); padding:0 var(--gutter) calc(15px + var(--safe-bottom)); border-radius:22px 22px 0 0; }
-  .dock:not(.expanded,:has(#diary-actions:not([hidden])))::before { content:""; position:absolute; z-index:-1; pointer-events:none; inset:12px var(--gutter) calc(9px + var(--safe-bottom)); border:1px solid var(--float-edge); border-radius:19px; background:var(--surface); box-shadow:var(--float-shadow); }
-  .dock:not(.expanded) .search-wrap { border-color:transparent; background:transparent; }
+  .dock:not(.expanded) { background:linear-gradient(transparent, var(--paper) 22px); }
+  .dock:not(.expanded) .search-wrap { border-color:var(--float-edge); background:var(--surface); box-shadow:var(--float-shadow); }
   .dock:not(.expanded) .search-wrap:focus-within { outline-offset:-3px; }
   .dock:not(.expanded) .grip::after { transform:translateY(5px); }
   @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
-    .dock:not(.expanded,:has(#diary-actions:not([hidden])))::before { background:var(--float-tint); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
+    .dock:not(.expanded) .search-wrap { background:var(--float-tint); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
   }
   @media (prefers-contrast:more), (prefers-reduced-transparency:reduce), (forced-colors:active) {
-    .dock:not(.expanded,:has(#diary-actions:not([hidden])))::before { background:var(--surface); border-color:var(--field-line); -webkit-backdrop-filter:none; backdrop-filter:none; }
+    .dock:not(.expanded) { background:var(--paper); }
+    .dock:not(.expanded) .search-wrap { background:var(--surface); border-color:var(--field-line); -webkit-backdrop-filter:none; backdrop-filter:none; }
   }
   .dock:has(#diary-actions:not([hidden])), .dock.expanded { background:var(--paper); }
   .dock.expanded { container:tray / size; display:flex; flex-direction:column; top:calc(var(--viewport-top,0px) + max(10svh,env(safe-area-inset-top))); padding-bottom:calc(var(--sheet-bottom,0px) + 15px + var(--safe-bottom)); box-shadow:var(--sheet-shadow); overflow:hidden; }
@@ -334,7 +335,7 @@
   }
   @media (forced-colors:active) {
     select { appearance:auto; background-image:none; padding-right:8px; }
-    .dock::before { border-color:ButtonText; }
+    .dock:not(.expanded) .search-wrap { border-color:ButtonText; }
     .gauge .track { stroke:GrayText; }
     .gauge .arc { stroke:ButtonText; }
   }
@@ -1454,6 +1455,17 @@
     editing.food.unit = $("unit").value;
     portionInput.value = Math.max(.001,Number((grams / weight(editing.food)).toFixed(4)));
     updatePreview();
+  });
+  portionInput.addEventListener("focus", () => {
+    if (!resultOrigin) return;
+    const previous = portionInput.value;
+    portionInput.value = "";
+    portionInput.addEventListener("blur", () => {
+      if (!portionInput.value && !portionInput.validity.badInput) {
+        portionInput.value = previous;
+        updatePreview();
+      }
+    }, {once:true});
   });
   portionInput.addEventListener("input", updatePreview);
   $("portion-down").addEventListener("click", () => bumpPortion(-0.5));
