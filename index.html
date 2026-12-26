@@ -173,7 +173,7 @@
   .grip { display:grid; place-items:center; width:100%; height:44px; border:0; background:none; cursor:grab; touch-action:none; }
   .grip::after { content:""; width:34px; height:4px; background:var(--grip); border-radius:3px; }
   .grip:focus-visible { outline:none; }
-  .grip:focus-visible::after { outline:2px solid var(--forest); outline-offset:5px; }
+  :root:not(.touch-input) .grip:focus-visible::after { outline:2px solid var(--forest); outline-offset:5px; }
   .dock:not(.expanded) .search-line { touch-action:none; }
   #shade { position:fixed; inset:0; background:var(--shade); z-index:3; }
   html:has(.dock.expanded), body:has(.dock.expanded) { overflow:hidden; overscroll-behavior:none; }
@@ -841,6 +841,15 @@
     $("grip").focus({ preventScroll: true });
   });
 
+  // iOS can keep :focus-visible after a tap or a software-keyboard Return.
+  window.addEventListener("pointerdown", event => {
+    document.documentElement.classList.toggle("touch-input",event.pointerType === "touch");
+  },true);
+  window.addEventListener("keydown", event => {
+    if (event.key === "Tab" || event.key === "Escape" || event.target.matches?.(".grip")) {
+      document.documentElement.classList.remove("touch-input");
+    }
+  },true);
   const dock = $("sheet");
   const trayBody = $("tray-body");
   const search = $("search");
