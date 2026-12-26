@@ -1,6 +1,8 @@
-const shell = "sprig-shell-20";
+const shell = "sprig-shell-21";
+const assets = ["./","./index.html","./catalog.js","./packaged.js","./manifest.webmanifest","./sprig.svg","./apple-touch-icon.png","./sprig-192.png","./sprig-512.png"];
+const urls = new Set(assets.map(path => new URL(path,self.registration.scope).href));
 self.addEventListener("install", event => event.waitUntil(
-  caches.open(shell).then(cache => cache.addAll(["./","./index.html","./catalog.js","./packaged.js","./manifest.webmanifest","./sprig.svg","./apple-touch-icon.png","./sprig-192.png","./sprig-512.png"]))
+  caches.open(shell).then(cache => cache.addAll([...urls].map(url => new Request(url,{cache:"reload"}))))
     .then(() => self.skipWaiting())
 ));
 self.addEventListener("activate", event => event.waitUntil((async () => {
@@ -10,11 +12,13 @@ self.addEventListener("activate", event => event.waitUntil((async () => {
   await self.clients.claim();
 })()));
 self.addEventListener("fetch", event => {
-  if (event.request.method !== "GET" || !event.request.url.startsWith(self.registration.scope)) return;
-  if (event.request.mode === "navigate" || new URL(event.request.url).pathname.endsWith("/catalog.js")) {
-    event.respondWith(fetch(event.request, {cache:"no-cache"}).catch(() =>
-      caches.match(event.request.mode === "navigate" ? "./" : "./catalog.js")));
-    return;
-  }
-  event.respondWith(caches.match(event.request).then(hit => hit || fetch(event.request)));
+  const request = event.request;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (["localhost","127.0.0.1"].includes(url.hostname) &&
+      (url.searchParams.has("live") || request.referrer && new URL(request.referrer).searchParams.has("live"))) return;
+  if (request.mode === "navigate") url.search = "";
+  if (!urls.has(url.href)) return;
+  // Production updates arrive as a complete shell on the next worker install.
+  event.respondWith(caches.match(url.href,{cacheName:shell}).then(hit => hit || fetch(request)));
 });

@@ -12,7 +12,11 @@ To change meals, hold a diary entry and drag it, or tap its name and choose a me
 
 Search checks local foods first. When no local food matches, Sprig automatically sends the search text or typed product code to [Open Food Facts](https://world.openfoodfacts.org/data) (ODbL) after a short pause. Logged products are available in local search offline.
 
+After the first online load, Sprig opens from its local cache. Updates install in the background and take effect on the next launch.
+
 ## Development
+
+Startup reads today’s diary, recents and targets from IndexedDB. Other dates load on demand. The first typed search collects one copy of each previously logged food for the session. `catalog.js` runs USDA indexing and lookup in a worker after the diary renders, with a main-thread fallback.
 
 Run `python3 -m http.server 8147 --bind 127.0.0.1` in this directory and visit `http://127.0.0.1:8147/?live`. No build step. Increment the shell version in `sw.js` when updating offline assets.
 
