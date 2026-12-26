@@ -509,7 +509,8 @@
   let selectedDate = today();
   let currentDay = dayKey(selectedDate);
   let unavailable = false;
-  let db, state = {days:{}, recent:[]};
+  let db, savedFoods;
+  const state = {days:{}, recent:[]};
   const request = req => new Promise((resolve,reject) => {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -519,14 +520,15 @@
     open.onupgradeneeded = () => open.result.createObjectStore("diary");
     db = await request(open);
     const store = db.transaction("diary").objectStore("diary");
-    const [keys, values] = await Promise.all([request(store.getAllKeys()),request(store.getAll())]);
-    if (keys.length) keys.forEach((key,i) => {
-      if (key === "recent") state.recent = values[i];
-      else if (key === "targets") targets = values[i];
-      else state.days[key] = values[i];
-    });
-    else {
-      const old = JSON.parse(localStorage.getItem(storageKey));
+    const [day,recent,settings] = await Promise.all(
+      [currentDay,"recent","targets"].map(key => request(store.get(key)))
+    );
+    state.days[currentDay] = day ?? [];
+    state.recent = recent ?? [];
+    if (settings) targets = settings;
+    const legacy = !day && !recent && !settings && localStorage.getItem(storageKey);
+    if (legacy && !await request(db.transaction("diary").objectStore("diary").count())) {
+      const old = JSON.parse(legacy);
       if (old?.days) {
         for (const [key,list] of Object.entries(old.days)) {
           state.days[key] = list.filter(item => !item.entryId.startsWith("sample-"));
@@ -536,6 +538,32 @@
       }
     }
   } catch { db = null; unavailable = true; }
+  // Older custom foods, products and preferred servings are needed only for
+  // typed searches. Keep one copy per food instead of retaining every entry.
+  function readSavedFoods() {
+    const foods = new Map();
+    const collect = items => {
+      for (let i = items.length-1; i >= 0; i--) {
+        const {food,portion} = items[i];
+        if (!foods.has(food.id)) foods.set(food.id,{...food,lastAmount:portion});
+      }
+    };
+    if (!db || unavailable) {
+      for (const key of Object.keys(state.days).sort().reverse()) collect(state.days[key]);
+      return Promise.resolve(foods);
+    }
+    return new Promise((resolve,reject) => {
+      const store = db.transaction("diary").objectStore("diary");
+      const cursor = store.openCursor(IDBKeyRange.bound("0000-01-01","9999-12-31"),"prev");
+      cursor.onerror = () => reject(cursor.error);
+      cursor.onsuccess = () => {
+        const row = cursor.result;
+        if (!row) return resolve(foods);
+        collect(row.value);
+        row.continue();
+      };
+    });
+  }
   function save(keys = [dayKey(selectedDate)]) {
     if (!db) return;
     const tx = db.transaction("diary","readwrite");
@@ -799,6 +827,7 @@
     if (!undoAction) return;
     const before = new Set(entries().map(item => item.entryId));
     undoAction();
+    savedFoods = null;
     dismissToast();
     save();
     const after = new Set(entries().map(item => item.entryId));
@@ -840,32 +869,73 @@
     announce(`${selection.size} ${selection.size === 1 ? "food" : "foods"} selected.`);
   }
   $("add-group").onclick = () => addBatch([...selection.values()]);
-  let loading = true;
-  let library = [];
+  let loading = true, common = [], worker, library, sentLibrary;
+  let searchId = 0, waiting = false, pendingEnter = false;
   let requestController, searchTimer, showingBrands = false;
   function stopSearch() {
+    searchId++;
+    waiting = pendingEnter = false;
     clearTimeout(searchTimer);
     requestController?.abort();
     showingBrands = false;
   }
   const credit = `<a class="credit" target="_blank" rel="noopener noreferrer" href="https://world.openfoodfacts.org/data">Open Food Facts · ODbL</a>`;
   const newId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  function renderResults() {
+  async function renderResults() {
     stopSearch();
     const query = search.value.trim();
     const recent = state.recent.length;
     $("results-title").textContent = query ? "Search results" : recent ? "Recent" : "Common";
-    shownFoods = productCode(query) ? library.filter(f => f.id === "off-"+normalizeCode(query)).map(food => ({food,portion:food.lastAmount ?? 1}))
-      : query ? lookup(query,library) : recent
-      ? state.recent.slice(0,15).map(food => ({food, portion:food.lastAmount ?? 1}))
-      : [...staples.keys()].slice(0,8).map(id => catalog.find(row => row.id === `usda-${id}`)).filter(Boolean)
-          .map(row => {const food = expand(row); return {food,portion:food.unit === "g" ? 100 : 1};});
-    if (!shownFoods.length && !loading && query.length >= 2 && (productCode(query) || /\p{L}/u.test(query))) {
+    if (!query) {
+      shownFoods = recent ? state.recent.slice(0,15).map(food => ({food,portion:food.lastAmount ?? 1})) : common;
+      drawResults(loading ? "Loading foods…" : "USDA data unavailable. Reconnect and reload.");
+      return;
+    }
+    const id = searchId;
+    waiting = true;
+    shownFoods = [];
+    if (loading || !library) drawResults("Loading foods…");
+    if (!library) {
+      try {
+        const saved = await (savedFoods ??= readSavedFoods());
+        if (id !== searchId) return;
+        const known = new Map(saved);
+        for (const food of state.recent) known.set(food.id,food);
+        library = [...known.values()];
+      } catch {
+        if (id !== searchId) return;
+        savedFoods = null;
+        library = state.recent;
+      }
+    }
+    if (productCode(query)) {
+      finishLookup(id,library.filter(f => f.id === "off-"+normalizeCode(query)).map(food => ({food,portion:food.lastAmount ?? 1})));
+    } else if (!loading) runLookup(id,query);
+  }
+  function runLookup(id,query) {
+    if (!worker) return finishLookup(id,lookup(query,library));
+    worker.postMessage({id,query,library:sentLibrary === library ? undefined : library});
+    sentLibrary = library;
+  }
+  function finishLookup(id,foods) {
+    if (id !== searchId) return;
+    waiting = false;
+    shownFoods = foods;
+    const query = search.value.trim();
+    if (pendingEnter && foods.length) {
+      pendingEnter = false;
+      drawResults("");
+      return chooseFirst();
+    }
+    const immediate = pendingEnter && productCode(query);
+    pendingEnter = false;
+    if (!shownFoods.length && query.length >= 2 && (productCode(query) || /\p{L}/u.test(query))) {
+      if (immediate) return searchBrands();
       drawResults("Searching Open Food Facts…");
       searchTimer = setTimeout(searchBrands,600);
       return;
     }
-    drawResults(loading ? "Loading foods…" : !catalog.length ? "USDA data unavailable. Reconnect and reload." : "No local match.");
+    drawResults(!common.length ? "USDA data unavailable. Reconnect and reload." : "No local match.");
   }
   function drawResults(empty) {
     const rows = shownFoods.length ? shownFoods.map(({food,portion}, i) => `
@@ -885,7 +955,7 @@
   }
   async function searchBrands() {
     const query = search.value.trim();
-    if (query.length < 2 || loading || shownFoods.length) return;
+    if (query.length < 2 || waiting || shownFoods.length) return;
     stopSearch();
     requestController = new AbortController();
     const {signal} = requestController;
@@ -936,16 +1006,11 @@
   function openSheet() {
     if (dock.classList.contains("expanded")) return;
     refreshDay();
+    if (dock.inert) return;
     pauseUndo();
     const hour = new Date().getHours();
     $("meal-picker").value = hour < 11 ? "Breakfast" : hour < 15 ? "Lunch" : hour < 17 || hour >= 21 ? "Snacks" : "Dinner";
-    const known = new Map(state.recent.map(f => [f.id,f]));
-    for (const key of Object.keys(state.days).sort().reverse()) {
-      for (const {food,portion} of state.days[key].slice().reverse()) {
-        if (!known.has(food.id)) known.set(food.id,{...food,lastAmount:portion});
-      }
-    }
-    library = [...known.values()];
+    library = null;
     $("custom-form").reset();
     showCustom(false);
     dock.classList.add("expanded");
@@ -999,6 +1064,9 @@
     state.days[key] = previousEntries.concat(added);
     const recent = batch.map(({food,portion}) => ({...food,lastAmount:portion,uses:(food.uses || 0)+1}));
     state.recent = recent.concat(previousRecent.filter(item => !ids.has(item.id))).slice(0,20);
+    savedFoods?.then(foods => {
+      for (const food of recent) foods.set(food.id,food);
+    }, () => {});
     closeSheet();
     save();
     render();
@@ -1008,12 +1076,34 @@
       state.recent = previousRecent;
     });
   }
-  function selectDay(date) {
+  let navigation = 0;
+  async function selectDay(date) {
     if (!Number.isFinite(date.getTime()) || date > today()) return;
-    const changed = dayKey(date) !== selectedKey();
+    const key = dayKey(date);
+    const changed = key !== selectedKey();
+    const turn = ++navigation;
     clearDiarySelection();
     dismissToast();
     selectedDate = date;
+    const overview = document.querySelector(".overview");
+    // Keep arrows responsive, but never allow an edit against an unread date.
+    if (db && !Object.hasOwn(state.days,key)) {
+      dock.inert = list.inert = overview.inert = true;
+      $("next").disabled = key === dayKey(today());
+      try {
+        const items = await request(db.transaction("diary").objectStore("diary").get(key));
+        if (turn !== navigation) return;
+        state.days[key] = items ?? [];
+      } catch {
+        if (turn !== navigation) return;
+        selectedDate = new Date($("date-label").dateTime+"T12:00:00");
+        dock.inert = list.inert = overview.inert = false;
+        render();
+        $("save-error").textContent = "Couldn’t load that day. Try again.";
+        return;
+      }
+    }
+    dock.inert = list.inert = overview.inert = false;
     render();
     if (changed && motion.matches) {
       for (const element of [$("date-label"), document.querySelector(".gauge-copy"), $("macros"), list]) {
@@ -1091,6 +1181,7 @@
     if (!count) return;
     const removed = new Set(selectedEntries);
     state.days[key] = before.filter(item => !removed.has(item.entryId));
+    savedFoods = null;
     clearDiarySelection();
     save();
     renderRemoval(removed);
@@ -1310,15 +1401,20 @@
     if (!$("custom-form").hidden) showCustom(false);
     else renderResults();
   });
+  function chooseFirst() {
+    if (selection.size) toggleFood(shownFoods[0]);
+    else add(shownFoods[0].food,shownFoods[0].portion);
+  }
   search.addEventListener("keydown", event => {
     if (event.key === "Enter" && !event.isComposing && search.value.trim()) {
       event.preventDefault();
-      if (shownFoods.length && selection.size) toggleFood(shownFoods[0]);
-      else if (shownFoods.length) add(shownFoods[0].food,shownFoods[0].portion);
+      if (waiting) pendingEnter = true;
+      else if (shownFoods.length) chooseFirst();
       else if (!showingBrands && productCode(search.value.trim())) searchBrands();
     }
   });
   $("results").addEventListener("click", event => {
+    if (waiting) return;
     const row = event.target.closest("[data-result]");
     if (!row) return;
     const result = shownFoods[Number(row.dataset.result)];
@@ -1483,6 +1579,7 @@
     item.meal = meal;
     item.portion = after;
     item.food = editing.food;
+    savedFoods = null;
     state.recent = state.recent.map(f => f.id === item.food.id ? {...f,unit:item.food.unit,lastAmount:after} : f);
     save();
     render();
@@ -1496,17 +1593,41 @@
     if (index < 0) return;
     editSheet.close();
     state.days[key].splice(index, 1);
+    savedFoods = null;
     save();
     renderRemoval(new Set([item.entryId]));
     $("grip").focus({ preventScroll: true });
     toast(`Removed ${item.food.name}`, () => state.days[key].splice(index, 0, item));
   });
   render();
-  loadFoods().catch(console.error).finally(() => {
+  function catalogReady(foods) {
+    common = foods;
     loading = false;
-    if (dockExpanded() && $("custom-form").hidden && !resultOrigin && !showingBrands) renderResults();
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(console.error);
-  });
+    if (!dockExpanded() || !$("custom-form").hidden || resultOrigin) return;
+    if (waiting && library) runLookup(searchId,search.value.trim());
+    else if (!state.recent.length && !search.value.trim()) renderResults();
+  }
+  function fallbackCatalog() {
+    worker?.terminate();
+    worker = null;
+    loading = true;
+    loadFoods().catch(console.error).finally(() => catalogReady(commonFoods()));
+  }
+  function prepareSearch() {
+    try {
+      worker = new Worker("./catalog.js");
+      worker.onerror = fallbackCatalog;
+      worker.onmessage = ({data}) => {
+        if (data.common) catalogReady(data.common);
+        else finishLookup(data.id,data.foods);
+      };
+    } catch { fallbackCatalog(); }
+  }
+  // Give the diary a paint before any catalog work or update checks.
+  requestAnimationFrame(() => setTimeout(() => {
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(console.error);
+    prepareSearch();
+  },0));
 })();
 </script>
 </body>

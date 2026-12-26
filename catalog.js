@@ -121,3 +121,23 @@ function lookup(input, recent, limit = 24) {
     return {food:{...choice, unit:label}, portion};
   });
 }
+
+function commonFoods() {
+  return [...staples.keys()].slice(0,8).map(id => catalog.find(row => row.id === `usda-${id}`))
+    .filter(Boolean).map(row => {
+      const food = expand(row);
+      return {food,portion:food.unit === "g" ? 100 : 1};
+    });
+}
+
+// Keep the decoded rows and token index in the worker. Only matches cross back.
+if (typeof document === "undefined") {
+  let library = [];
+  self.onmessage = ({data}) => {
+    if (data.library) library = data.library;
+    self.postMessage({id:data.id,foods:lookup(data.query,library)});
+  };
+  loadFoods().catch(console.error).finally(() => {
+    self.postMessage({common:commonFoods()});
+  });
+}
