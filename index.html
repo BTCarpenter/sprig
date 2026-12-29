@@ -285,7 +285,7 @@
   }
   @media (prefers-reduced-motion:no-preference) {
     .arc { transition:stroke-dasharray 260ms ease-out, stroke-opacity 180ms ease-out; }
-    :is(.dock,#targets,#edit-sheet):not(.pulling) { transition:transform var(--settle); }
+    :is(.dock,#targets,#edit-sheet,#welcome):not(.pulling) { transition:transform var(--settle); }
     .pick[aria-pressed=true] > svg { animation:checked .16s ease-out; }
     #inline-portion:not([hidden]) { animation:portion .14s ease-out; }
     @keyframes checked { from { opacity:0; transform:scale(.65); } }
@@ -339,15 +339,22 @@
     .gauge .track { stroke:GrayText; }
     .gauge .arc { stroke:ButtonText; }
   }
-  #sheet [data-pull], #edit-sheet .sheet-head, #targets .sheet-head { touch-action:none; }
+  [data-pull] { touch-action:none; }
   #inline-head { display:flex; align-items:center; gap:10px; flex:1; min-width:0; }
   #inline-title { font-size:1.125rem; overflow-wrap:anywhere; }
   #inline-portion, .sheet-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
-  #targets[open], #edit-sheet[open] {
+  :is(#targets,#edit-sheet,#welcome)[open] {
     display:flex; flex-direction:column; overflow:hidden; padding-top:0;
     transform:translateY(var(--pull,0px));
   }
-  :is(#targets,#edit-sheet) :is(.grip,.sheet-head) { flex:none; }
+  :is(#targets,#edit-sheet,#welcome) :is(.grip,.sheet-head) { flex:none; }
+  #open-help { display:block; margin:6px auto 0; background:transparent; }
+  #welcome-title { color:var(--forest-dark); }
+  #welcome .sheet-body { line-height:1.4; overflow-wrap:anywhere; }
+  #welcome dl { margin:0; }
+  #welcome dt { font-weight:650; margin-top:.75rem; }
+  #welcome dd, #welcome p { margin:2px 0 0; color:var(--muted); font-size:.9375rem; }
+  #welcome .primary { margin-top:18px; flex:none; }
   /* A short keyboard viewport can't spare a fixed header above the form. */
   .short-viewport :is(#targets,#edit-sheet)[open] { display:block; overflow-y:auto; padding-bottom:8px; }
 </style>
@@ -443,7 +450,31 @@
       <div id="split"></div>
       <label>Fiber (g)<input id="target-Fiber" type="number" inputmode="numeric" min="0" max="999" required></label>
       <button class="primary">Save</button>
+      <button type="button" id="open-help" class="text-button" aria-haspopup="dialog">Help</button>
     </form>
+  </dialog>
+  <dialog id="welcome" aria-labelledby="welcome-title">
+    <button class="grip" type="button" aria-label="Close guide"></button>
+    <div class="sheet-head" data-pull>
+      <h2 id="welcome-title">Welcome to Sprig</h2>
+      <button id="close-welcome" class="icon-button" type="button" aria-label="Close guide"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="sheet-body" tabindex="0">
+      <p>Your diary stays on this device.</p>
+      <dl>
+        <dt>Log a food</dt>
+        <dd>Try “3 eggs” or “1 cup rice.” Tap + to add or the name to adjust the portion.</dd>
+        <dt>Explore the rings</dt>
+        <dd>Tap calories for targets and Help. Tap a nutrient to see its sources.</dd>
+        <dt>Select several foods</dt>
+        <dd>Tap food icons to add or delete several foods at once.</dd>
+        <dt>Move between meals</dt>
+        <dd>Hold a food, then drag it to another meal.</dd>
+        <dt class="install-tip" hidden>Add to your Home Screen</dt>
+        <dd class="install-tip" hidden>In Safari, tap Share → Add to Home Screen. Open the app before logging food.</dd>
+      </dl>
+    </div>
+    <button id="welcome-done" class="primary" type="button" autofocus>Get started</button>
   </dialog>
   <dialog id="sources" aria-labelledby="source-title">
     <button id="source-backdrop" type="button" tabindex="-1" aria-label="Dismiss nutrient sources"></button>
@@ -509,7 +540,10 @@
   let selectedDate = today();
   let currentDay = dayKey(selectedDate);
   let unavailable = false;
+  const welcomeKey = "sprig-welcome-seen";
+  let firstVisit = false;
   let db, savedFoods;
+  const mealHistory = new Map();
   const state = {days:{}, recent:[]};
   const request = req => new Promise((resolve,reject) => {
     req.onsuccess = () => resolve(req.result);
@@ -526,8 +560,10 @@
     state.days[currentDay] = day ?? [];
     state.recent = recent ?? [];
     if (settings) targets = settings;
-    const legacy = !day && !recent && !settings && localStorage.getItem(storageKey);
-    if (legacy && !await request(db.transaction("diary").objectStore("diary").count())) {
+    const empty = !day && !recent && !settings;
+    const legacy = empty && localStorage.getItem(storageKey);
+    if (empty && (legacy || !localStorage.getItem(welcomeKey)) &&
+        !await request(db.transaction("diary").objectStore("diary").count())) {
       const old = JSON.parse(legacy);
       if (old?.days) {
         for (const [key,list] of Object.entries(old.days)) {
@@ -535,17 +571,19 @@
         }
         state.recent = old.recent || [];
         save(Object.keys(state.days));
-      }
+      } else firstVisit = true;
     }
   } catch { db = null; unavailable = true; }
   // Older custom foods, products and preferred servings are needed only for
   // typed searches. Keep one copy per food instead of retaining every entry.
-  function readSavedFoods() {
+  function readSavedFoods(meal) {
     const foods = new Map();
     const collect = items => {
       for (let i = items.length-1; i >= 0; i--) {
+        if (meal && items[i].meal !== meal) continue;
         const {food,portion} = items[i];
         if (!foods.has(food.id)) foods.set(food.id,{...food,lastAmount:portion});
+        if (meal && foods.size === 15) return true;
       }
     };
     if (!db || unavailable) {
@@ -559,12 +597,13 @@
       cursor.onsuccess = () => {
         const row = cursor.result;
         if (!row) return resolve(foods);
-        collect(row.value);
+        if (collect(row.value)) return resolve(foods);
         row.continue();
       };
     });
   }
   function save(keys = [dayKey(selectedDate)]) {
+    mealHistory.clear();
     if (!db) return;
     const tx = db.transaction("diary","readwrite");
     tx.onabort = () => {
@@ -644,6 +683,25 @@
     $("open-targets").focus({preventScroll:true});
   });
   setupDialogSheet($("targets"));
+  const welcome = $("welcome");
+  setupDialogSheet(welcome);
+  function showGuide(fromTargets) {
+    const install = /iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone &&
+      !matchMedia("(display-mode: standalone)").matches;
+    for (const tip of welcome.querySelectorAll(".install-tip")) tip.hidden = !install;
+    $("welcome-done").textContent = fromTargets ? "Back to targets" : "Get started";
+    if (fromTargets) $("targets").close();
+    welcome.showModal();
+    welcome.querySelector(".sheet-body").scrollTop = 0;
+    welcome.onclose = () => {
+      if (fromTargets) {
+        $("targets").showModal();
+        $("open-help").focus();
+      }
+    };
+  }
+  $("open-help").onclick = () => showGuide(true);
+  $("close-welcome").onclick = $("welcome-done").onclick = () => welcome.close();
   $("targets-form").oninput = event => {
     const input = event.target;
     if ($("split").contains(input) && input.validity.valid) {
@@ -878,7 +936,7 @@
     announce(`${selection.size} ${selection.size === 1 ? "food" : "foods"} selected.`);
   }
   $("add-group").onclick = () => addBatch([...selection.values()]);
-  let loading = true, common = [], worker, library, sentLibrary;
+  let loading = true, common = [], worker, library, sentLibrary, mealOrder = [];
   let searchId = 0, waiting = false, pendingEnter = false;
   let requestController, searchTimer, showingBrands = false;
   function stopSearch() {
@@ -893,27 +951,40 @@
   async function renderResults() {
     stopSearch();
     const query = search.value.trim();
-    const recent = state.recent.length;
-    $("results-title").textContent = query ? "Search results" : recent ? "Recent" : "Common";
+    const meal = $("meal-picker").value;
+    const id = searchId;
+    if (!mealHistory.has(meal)) {
+      mealHistory.set(meal,readSavedFoods(meal).catch(() => new Map()));
+    }
+    const history = mealHistory.get(meal);
     if (!query) {
-      shownFoods = recent ? state.recent.slice(0,15).map(food => ({food,portion:food.lastAmount ?? 1})) : common;
+      results.replaceChildren();
+      shownFoods = [];
+      const preferred = await history;
+      if (id !== searchId) return;
+      const recent = [...preferred.values(),...state.recent.filter(food => !preferred.has(food.id))];
+      $("results-title").textContent = recent.length ? "Recent" : "Common";
+      shownFoods = recent.length ? recent.slice(0,15).map(food => ({food,portion:food.lastAmount ?? 1})) : common;
       drawResults(loading ? "Loading foods…" : "USDA data unavailable. Reconnect and reload.");
       return;
     }
-    const id = searchId;
+    $("results-title").textContent = "Search results";
     waiting = true;
     shownFoods = [];
     if (loading || !library) drawResults("Loading foods…");
     if (!library) {
       try {
-        const saved = await (savedFoods ??= readSavedFoods());
+        const [saved,preferred] = await Promise.all([savedFoods ??= readSavedFoods(),history]);
         if (id !== searchId) return;
         const known = new Map(saved);
+        mealOrder = [...preferred.keys()];
         for (const food of state.recent) known.set(food.id,food);
+        for (const food of preferred.values()) known.set(food.id,food);
         library = [...known.values()];
       } catch {
         if (id !== searchId) return;
         savedFoods = null;
+        mealOrder = [];
         library = state.recent;
       }
     }
@@ -922,8 +993,8 @@
     } else if (!loading) runLookup(id,query);
   }
   function runLookup(id,query) {
-    if (!worker) return finishLookup(id,lookup(query,library));
-    worker.postMessage({id,query,library:sentLibrary === library ? undefined : library});
+    if (!worker) return finishLookup(id,lookup(query,library,24,mealOrder));
+    worker.postMessage({id,query,mealOrder,library:sentLibrary === library ? undefined : library});
     sentLibrary = library;
   }
   function finishLookup(id,foods) {
@@ -1012,6 +1083,10 @@
       $("custom-name").focus();
     }
   }
+  $("meal-picker").onchange = () => {
+    library = null;
+    if ($("custom-form").hidden) renderResults();
+  };
   function openSheet() {
     if (dock.classList.contains("expanded")) return;
     refreshDay();
@@ -1609,6 +1684,10 @@
     toast(`Removed ${item.food.name}`, () => state.days[key].splice(index, 0, item));
   });
   render();
+  if (firstVisit) {
+    showGuide(false);
+    try { localStorage.setItem(welcomeKey,"1"); } catch { /* Storage may be restricted. */ }
+  }
   function catalogReady(foods) {
     common = foods;
     loading = false;

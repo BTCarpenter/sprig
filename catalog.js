@@ -95,7 +95,7 @@ function expand(row) {
 const weight = food => food.units?.find(([label]) => label === food.unit)?.[1];
 const scale = (food, amount = 1) => amount * (food.units ? weight(food) / 100 : 1);
 
-function lookup(input, recent, limit = 24) {
+function lookup(input, recent, limit = 24, mealOrder = []) {
   const {terms, amount, unit} = parseSearch(input);
   if (!terms.length || (amount !== undefined && !(amount >= .001 && amount <= 99999))) return [];
   const history = new Map(recent.map(f => [f.id, f]));
@@ -107,7 +107,8 @@ function lookup(input, recent, limit = 24) {
     const previous = history.get(food.id);
     if (unit && !["g","kg","lb","oz"].includes(unit) && food.measures && !food.measures.some(([u]) => unitKey(u) === unit)) continue;
     if (unit && !food.measures && !food.units?.some(([u]) => unitKey(u) === unit) && !(unit === "serving" && !food.units)) continue;
-    const score = (previous ? 12 : 0) + (common ? 25 : 0) + (tokens[0] === terms[0] ? 14 : 0)
+    const rank = previous ? mealOrder.indexOf(food.id) : -1;
+    const score = (rank < 0 ? 0 : 20 - rank) + (previous ? 12 : 0) + (common ? 25 : 0) + (tokens[0] === terms[0] ? 14 : 0)
       + (previous ? Math.min(6, previous.uses || 1) : 0)
       + (["usda-168878","usda-171477"].includes(food.id) ? 2 : 0)
       + terms.filter(t => tokens.includes(t)).length * 50 - food.name.length / 50;
@@ -135,7 +136,7 @@ if (typeof document === "undefined") {
   let library = [];
   self.onmessage = ({data}) => {
     if (data.library) library = data.library;
-    self.postMessage({id:data.id,foods:lookup(data.query,library)});
+    self.postMessage({id:data.id,foods:lookup(data.query,library,24,data.mealOrder)});
   };
   loadFoods().catch(console.error).finally(() => {
     self.postMessage({common:commonFoods()});
