@@ -244,6 +244,7 @@
   .stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { appearance: none; }
   .stepper input[type=number] { appearance: textfield; }
   .edit-actions { display:flex; align-items:center; gap:9px; }
+  #select-portion { width:100%; min-height:50px; border-radius:14px; }
   .danger { color: #874a3e; background: #f2e8df; min-height: 50px; padding-inline: 15px; border-radius: 13px; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
   @media (hover:hover) {
@@ -504,7 +505,11 @@
             </div>
           </div>
           <div id="edit-info" class="details"></div>
-          <div class="edit-actions"><button id="remove-food" type="button" class="text-button danger">Remove</button><button type="submit" id="commit" class="primary">Save portion</button></div>
+          <div class="edit-actions">
+            <button id="remove-food" type="button" class="text-button danger">Remove</button>
+            <button type="submit" id="commit" class="primary">Save portion</button>
+            <button type="submit" id="select-portion" class="text-button" hidden>Select</button>
+          </div>
         </form>
       </div>
     </div>
@@ -923,8 +928,14 @@
     $("add-group").textContent = `Add ${count} ${count === 1 ? "food" : "foods"}`;
     if ($("custom-form").hidden) $("custom-toggle").textContent = count ? "Cancel" : "+ Custom";
     for (const row of $("results").querySelectorAll("[data-result]")) {
-      const {food} = shownFoods[row.dataset.result];
-      markSelection(row,count,selection.has(food.id));
+      const result = shownFoods[row.dataset.result];
+      const selected = selection.get(result.food.id);
+      const pick = row.querySelector(".pick");
+      if (!selected && pick.getAttribute("aria-pressed") === "false") continue;
+      pick.setAttribute("aria-pressed",String(!!selected));
+      const {food,portion} = selected || result;
+      pick.setAttribute("aria-label",`Select ${food.name}, ${serving(food,portion)}, ${number(kcal(food,portion))} kcal`);
+      row.querySelector(".quick-add").innerHTML = `<span class="sr-only">Choose portion for </span>${foodCopy(food,portion)}`;
     }
   }
   function toggleFood(result) {
@@ -1083,17 +1094,29 @@
       $("custom-name").focus();
     }
   }
+  const mealChoiceKey = "sprig-meal-choice";
+  const mealSchedule = [[21,"Snacks"],[17,"Dinner"],[15,"Snacks"],[11,"Lunch"],[0,"Breakfast"]];
+  let mealChoice;
+  try { mealChoice = JSON.parse(localStorage.getItem(mealChoiceKey)); } catch { /* Use this session only. */ }
+  function mealPeriod() {
+    const now = new Date();
+    const [start,meal] = mealSchedule.find(([hour]) => now.getHours() >= hour);
+    return {key:`${dayKey(now)}:${start}:${selectedKey()}`,meal};
+  }
   $("meal-picker").onchange = () => {
+    mealChoice = {key:mealPeriod().key,meal:$("meal-picker").value};
+    try { localStorage.setItem(mealChoiceKey,JSON.stringify(mealChoice)); } catch { /* Keep the in-memory choice. */ }
     library = null;
-    if ($("custom-form").hidden) renderResults();
+    if ($("custom-form").hidden && !resultOrigin) renderResults();
   };
   function openSheet() {
     if (dock.classList.contains("expanded")) return;
     refreshDay();
     if (dock.inert) return;
     pauseUndo();
-    const hour = new Date().getHours();
-    $("meal-picker").value = hour < 11 ? "Breakfast" : hour < 15 ? "Lunch" : hour < 17 || hour >= 21 ? "Snacks" : "Dinner";
+    const period = mealPeriod();
+    $("meal-picker").value = mealChoice?.key === period.key && meals.includes(mealChoice.meal)
+      ? mealChoice.meal : period.meal;
     library = null;
     $("custom-form").reset();
     showCustom(false);
@@ -1502,9 +1525,9 @@
     const row = event.target.closest("[data-result]");
     if (!row) return;
     const result = shownFoods[Number(row.dataset.result)];
-    if (selection.size || event.target.closest(".pick")) toggleFood(result);
+    if (event.target.closest(".pick")) toggleFood(result);
     else if (event.target.closest(".quick-plus")) add(result.food,result.portion);
-    else openEdit(null,result,row.querySelector(".quick-add"));
+    else openEdit(null,selection.get(result.food.id) || result,row.querySelector(".quick-add"));
   });
   $("custom-toggle").addEventListener("click", () => {
     if (!selection.size) {
@@ -1562,12 +1585,19 @@
 
   function leavePortion(back) {
     if (!resultOrigin) return;
-    const {button,scroll} = resultOrigin;
+    const {button,scroll,meal} = resultOrigin;
     resultOrigin = null;
     $("edit-body").append(portionContent);
     inlinePortion.hidden = $("inline-head").hidden = true;
     results.hidden = $("custom-toggle").hidden = search.closest(".search-wrap").hidden = false;
     if (back) {
+      if (meal !== $("meal-picker").value) {
+        $("meal-picker").focus({preventScroll:true});
+        updateSelection();
+        renderResults();
+        return;
+      }
+      updateSelection();
       (button.isConnected ? button : search).focus({preventScroll:true});
       if (trayBody.clientHeight) trayBody.scrollTop = scroll + resultsInset();
       else results.scrollTop = scroll;
@@ -1578,7 +1608,11 @@
     const item = pending || entries().find(item => item.entryId === id);
     if (!item) return;
     editing = {...item,food:{...item.food}};
-    $("commit").textContent = pending ? "Add" : "Save";
+    const selected = selection.has(item.food.id);
+    const count = selection.size + (selected ? 0 : 1);
+    $("commit").textContent = !pending ? "Save" : count > 1 ? `Add ${count} foods` : "Add";
+    $("select-portion").hidden = !pending;
+    $("select-portion").textContent = selected ? "Update" : "Select";
     $("remove-food").hidden = !!pending;
     $("edit-meal").hidden = !!pending;
     $("edit-meal").value = item.meal || "";
@@ -1590,7 +1624,8 @@
     $("edit-info").replaceChildren();
     updatePreview();
     if (pending) {
-      resultOrigin = {button:origin,scroll:results.scrollTop + trayBody.scrollTop - resultsInset()};
+      $("add-group").hidden = true;
+      resultOrigin = {button:origin,meal:$("meal-picker").value,scroll:results.scrollTop + trayBody.scrollTop - resultsInset()};
       inlinePortion.append(portionContent);
       inlinePortion.hidden = $("inline-head").hidden = false;
       $("back-to-results").focus({preventScroll:true});
@@ -1653,7 +1688,18 @@
   $("edit-form").addEventListener("submit", event => {
     event.preventDefault();
     const after = portionInput.valueAsNumber;
-    if (resultOrigin) return add(editing.food,after);
+    if (resultOrigin) {
+      const result = {food:editing.food,portion:after};
+      if (event.submitter === $("select-portion")) {
+        selection.set(editing.food.id,result);
+        leavePortion(true);
+        announce(`${selection.size} ${selection.size === 1 ? "food" : "foods"} selected.`);
+        return;
+      }
+      if (!selection.size) return add(editing.food,after);
+      selection.set(editing.food.id,result);
+      return addBatch([...selection.values()]);
+    }
     editSheet.close();
     const item = entries().find(row => row.entryId === editing.entryId);
     const before = {...item};
