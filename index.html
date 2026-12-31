@@ -350,6 +350,21 @@
   }
   :is(#targets,#edit-sheet,#welcome) :is(.grip,.sheet-head) { flex:none; }
   #open-help { display:block; margin:6px auto 0; background:transparent; }
+  #settings-body h3 { font-size:1.0625rem; }
+  #data-menu { margin-top:22px; }
+  #data-menu button { display:flex; width:100%; min-height:48px; padding:9px 0; align-items:center; justify-content:space-between; text-align:left; color:var(--ink); background:none; border:0; border-bottom:1px solid var(--line); }
+  #data-menu .icon { flex:none; width:15px; color:var(--muted); }
+  #data-menu small { display:block; font-size:.8125rem; color:var(--muted); margin:4px 0; }
+  #data-panel { overflow-wrap:anywhere; }
+  #data-panel p { color:var(--muted); font-size:.9375rem; line-height:1.45; margin:10px 0; }
+  #data-panel :is(button,select) { width:100%; margin-top:10px; }
+  #data-panel .field { display:block; margin-top:12px; min-width:0; }
+  #data-panel input { display:block; min-width:0; max-width:100%; margin-top:5px; }
+  #data-panel h3 { margin-top:10px; }
+  #csv-dates { margin:0; padding:0; border:0; min-width:0; }
+  #targets:has(#data-panel:not([hidden])) .sheet-head { flex-wrap:wrap; }
+  #targets:has(#data-panel:not([hidden])) h2 { font-size:1.125rem; }
+  #file-status { white-space:pre-line; }
   #welcome-title { color:var(--forest-dark); }
   #welcome .sheet-body { line-height:1.4; overflow-wrap:anywhere; }
   #welcome dl { margin:0; }
@@ -391,10 +406,10 @@
         <button class="icon-button" id="next" aria-label="Next day"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
       </nav>
       <section class="overview" aria-label="Nutrition summary">
-          <button class="gauge calorie-gauge" id="open-targets" aria-haspopup="dialog" title="Edit daily targets">
+          <button class="gauge calorie-gauge" id="open-targets" aria-haspopup="dialog" title="Settings and daily targets">
             <svg viewBox="0 0 152 152" aria-hidden="true"><circle class="track" cx="76" cy="76" r="67" stroke-width="9"/><circle id="calorie-arc" class="arc" cx="76" cy="76" r="67" stroke-width="9" pathLength="100" stroke-dasharray="0 100"/></svg>
             <span class="gauge-copy"><strong id="remaining">2,000</strong><span id="remaining-label">kcal remaining</span><span class="consumed"><b id="eaten">0</b> eaten</span></span>
-            <span class="sr-only">Edit daily targets</span>
+            <span class="sr-only">Settings and daily targets</span>
           </button>
         <div id="macros" class="macros"></div>
       </section>
@@ -443,16 +458,62 @@
     </div>
   </footer>
   <dialog id="targets" aria-labelledby="targets-title">
-    <button class="grip" type="button" aria-label="Close targets sheet"></button>
-    <div class="sheet-head" data-pull><h2 id="targets-title">Daily targets</h2><button class="icon-button" id="close-targets" autofocus aria-label="Close targets"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <form id="targets-form" class="sheet-body">
+    <button class="grip" type="button" aria-label="Close settings"></button>
+    <div class="sheet-head" data-pull><button type="button" class="text-button" id="data-back" hidden>Back</button><h2 id="targets-title">Settings</h2><button class="icon-button" id="close-targets" autofocus aria-label="Close settings"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div id="settings-body" class="sheet-body">
+    <form id="targets-form">
+      <h3>Daily targets</h3>
       <label>Calories (kcal)<input id="target-kcal" type="number" inputmode="numeric" min="1" max="99999" required></label>
       <div id="split-bar" aria-hidden="true"></div>
       <div id="split"></div>
       <label>Fiber (g)<input id="target-Fiber" type="number" inputmode="numeric" min="0" max="999" required></label>
       <button class="primary">Save</button>
-      <button type="button" id="open-help" class="text-button" aria-haspopup="dialog">Help</button>
     </form>
+    <section id="data-menu">
+      <h3>Data</h3>
+      <button id="export-backup"><span>Export backup<small id="last-backup">Last backup: Never</small></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+      <button id="import-backup">Import backup<svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+      <button id="export-csv">Export spreadsheet<svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+      <p id="data-message" class="details" role="status"></p>
+    </section>
+    <button type="button" id="open-help" class="text-button" aria-haspopup="dialog">Help</button>
+    </div>
+    <div id="data-panel" class="sheet-body" hidden>
+      <form id="csv-form" hidden>
+        <label>Date range<select id="csv-range">
+          <option value="7">Last 7 days</option><option value="30">Last 30 days</option>
+          <option value="all">All time</option><option value="custom">Custom</option>
+        </select></label>
+        <fieldset id="csv-dates" hidden disabled>
+          <label class="field">From<input id="csv-from" type="date" required></label>
+          <label class="field">Through<input id="csv-to" type="date" required></label>
+        </fieldset>
+        <button class="primary">Create CSV</button>
+      </form>
+      <div id="restore-panel" hidden>
+        <p>Choose a Sprig backup (.json) to preview it before importing.</p>
+        <input type="file" id="backup-file" accept=".json,application/json" hidden>
+        <button class="text-button" id="choose-backup">Choose file</button>
+        <div id="restore-options" hidden>
+          <h3 id="restore-summary"></h3>
+          <p id="restore-count"></p>
+          <button class="primary" id="merge-backup">Merge</button>
+          <p>Add missing entries. Keep current entries, targets and preferences.</p>
+          <button class="text-button danger" id="replace-backup">Replace existing data…</button>
+        </div>
+        <div id="replace-confirm" hidden>
+          <h3>Replace all data?</h3>
+          <p>This will overwrite your entire diary, recent foods, targets and preferences with this backup. This can’t be undone.</p>
+          <button class="text-button danger" id="confirm-replace">Replace all data</button>
+          <button class="text-button" id="cancel-replace">Cancel</button>
+        </div>
+      </div>
+      <p id="file-status" role="status"></p>
+      <div id="file-actions" hidden>
+        <button id="share-file" class="primary">Share or save</button>
+        <button id="download-file" class="text-button">Download</button>
+      </div>
+    </div>
   </dialog>
   <dialog id="welcome" aria-labelledby="welcome-title">
     <button class="grip" type="button" aria-label="Close guide"></button>
@@ -644,10 +705,10 @@
     if (active) action.setAttribute("aria-pressed",String(selected));
     else action.removeAttribute("aria-pressed");
   }
+  const nutrientUnits = {protein:"g", carbs:"g", fat:"g", Fiber:"g", Sugars:"g", "Saturated fat":"g", Sodium:"mg", Potassium:"mg", Calcium:"mg", Iron:"mg", Magnesium:"mg", "Vitamin C":"mg", "Vitamin D":"µg", "Vitamin A":"µg", "Vitamin B12":"µg"};
   function nutrients(items) {
-    const units = {protein:"g", carbs:"g", fat:"g", Fiber:"g", Sugars:"g", "Saturated fat":"g", Sodium:"mg", Potassium:"mg", Calcium:"mg", Iron:"mg", Magnesium:"mg", "Vitamin C":"mg", "Vitamin D":"µg", "Vitamin A":"µg", "Vitamin B12":"µg"};
     let partial = false;
-    const lines = Object.entries(units).map(([key, unit]) => {
+    const lines = Object.entries(nutrientUnits).map(([key, unit]) => {
       const known = items.filter(({food}) => food[key] != null);
       if (!known.length) return "";
       const sum = known.reduce((n,{food,portion}) => n + food[key]*scale(food,portion),0);
@@ -674,12 +735,54 @@
       $("bar-"+macro.key).style.width = `${draft[macro.key] || 0}%`;
     }
   }
-  $("open-targets").onclick = () => {
+  function fillTargets() {
     for (const [key,value] of Object.entries(targets)) $("target-"+key).value = value;
     previewTargets();
+  }
+  function refreshBackupDate() {
+    const stamp = localStorage.getItem("sprig-last-backup");
+    $("last-backup").textContent = "Last backup: " + (stamp ? new Date(stamp).toLocaleDateString() : "Never");
+  }
+  $("open-targets").onclick = () => {
+    fillTargets();
     pauseUndo();
     $("targets").showModal();
-    $("targets-form").scrollTop = 0;
+    $("settings-body").scrollTop = 0;
+    $("data-message").textContent = "";
+    try { refreshBackupDate(); } catch {}
+  };
+  let dataTools;
+  $("data-menu").onclick = async event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (!db || unavailable) {
+      $("data-message").textContent = "Storage unavailable. Check your saved diary before exporting or importing.";
+      return;
+    }
+    try {
+      const {setupData} = await import("./data.js");
+      dataTools ??= setupData({$,db,dayKey,shift,today,scale,nutrientUnits,meals,mealChoiceKey,welcomeKey,
+        getTargets:() => targets,refreshBackupDate,
+        restored(days,recent,settings) {
+          dismissToast();
+          clearDiarySelection();
+          mealHistory.clear();
+          savedFoods = library = sentLibrary = null;
+          state.days = {[selectedKey()]:days[selectedKey()] ?? []};
+          state.recent = recent;
+          if (settings) {
+            targets = settings;
+            mealChoice = null;
+            try { mealChoice = JSON.parse(localStorage.getItem(mealChoiceKey)); } catch {}
+            fillTargets();
+          }
+          render();
+        }
+      });
+      if ($("targets").open) dataTools(button);
+    } catch {
+      $("data-message").textContent = "Couldn’t open data tools. Try reopening Sprig online.";
+    }
   };
   $("close-targets").onclick = () => $("targets").close();
   $("targets").addEventListener("close", () => {
@@ -694,7 +797,7 @@
     const install = /iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone &&
       !matchMedia("(display-mode: standalone)").matches;
     for (const tip of welcome.querySelectorAll(".install-tip")) tip.hidden = !install;
-    $("welcome-done").textContent = fromTargets ? "Back to targets" : "Get started";
+    $("welcome-done").textContent = fromTargets ? "Back to settings" : "Get started";
     if (fromTargets) $("targets").close();
     welcome.showModal();
     welcome.querySelector(".sheet-body").scrollTop = 0;
@@ -727,6 +830,7 @@
       await new Promise(resolve => {
         tx.oncomplete = resolve;
         tx.onabort = () => { unavailable = true; resolve(); };
+        tx.commit?.();
       });
     }
     targets = draft;
