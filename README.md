@@ -14,6 +14,16 @@ Search checks local foods first. When no local food matches, Sprig automatically
 
 After the first online load, Sprig opens from its local cache. Updates install in the background and take effect on the next launch.
 
+## Backups and spreadsheets
+
+Tap the calorie ring to open **Settings → Data**. Use the same Home Screen app or browser profile where you log meals.
+
+- **Export backup** creates a versioned JSON file with all saved dates, food details, recent foods, saved targets and preferences. Choose **Share or save → Save to Files** on supported devices or **Download**. Last backup records when sharing completes or a download starts, not whether the file is still in Files.
+- **Import backup** checks a Sprig JSON file and previews its dates and counts. **Merge** adds missing entries by entry ID, keeps local edits and targets, and fills available recent-food slots. **Replace existing data** requires confirmation and replaces the entire diary, including dates outside the backup. Changes to the diary are written in one transaction.
+- **Export spreadsheet** produces a UTF-8 CSV with one row per entry and nutrients scaled to the logged portion. Missing values are blank. Ranges use local diary dates and include both endpoints. CSV files are for analysis, not restoring a diary.
+
+Files are created locally and contain readable personal data. Only your chosen download or share destination receives an export.
+
 ## Development
 
 Startup reads today’s diary, recents and targets from IndexedDB. Other dates load on demand. The first typed search collects one copy of each previously logged food for the session. `catalog.js` runs USDA indexing and lookup in a worker after the diary renders, with a main-thread fallback.
