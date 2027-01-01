@@ -1,4 +1,4 @@
-const shell = "sprig-shell-25";
+const shell = "sprig-shell-26";
 const assets = ["./","./index.html","./catalog.js","./packaged.js","./data.js","./manifest.webmanifest","./sprig.svg","./apple-touch-icon.png","./sprig-192.png","./sprig-512.png"];
 const urls = new Set(assets.map(path => new URL(path,self.registration.scope).href));
 self.addEventListener("install", event => event.waitUntil(

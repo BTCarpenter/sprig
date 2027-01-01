@@ -142,15 +142,12 @@
   .row-arrow { width:13px; height:13px; color:var(--chevron); }
   .dock { position:fixed; z-index:4; bottom:0; left:50%; transform:translate(-50%,var(--pull,0px)); width:min(100%,var(--shell)); padding:0 var(--gutter) calc(15px + var(--safe-bottom)); border-radius:22px 22px 0 0; }
   .dock:not(.expanded) { background:linear-gradient(transparent, var(--paper) 22px); }
-  .dock:not(.expanded) .search-wrap { border-color:var(--float-edge); background:var(--surface); box-shadow:var(--float-shadow); }
+  .dock:not(.expanded) .search-wrap { border-color:var(--float-edge); background:var(--float-tint); box-shadow:var(--float-shadow); }
   .dock:not(.expanded) .search-wrap:focus-within { outline-offset:-3px; }
   .dock:not(.expanded) .grip::after { transform:translateY(5px); }
-  @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
-    .dock:not(.expanded) .search-wrap { background:var(--float-tint); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
-  }
   @media (prefers-contrast:more), (prefers-reduced-transparency:reduce), (forced-colors:active) {
     .dock:not(.expanded) { background:var(--paper); }
-    .dock:not(.expanded) .search-wrap { background:var(--surface); border-color:var(--field-line); -webkit-backdrop-filter:none; backdrop-filter:none; }
+    .dock:not(.expanded) .search-wrap { background:var(--surface); border-color:var(--field-line); }
   }
   .dock:has(#diary-actions:not([hidden])), .dock.expanded { background:var(--paper); }
   .dock.expanded { container:tray / size; display:flex; flex-direction:column; top:calc(var(--viewport-top,0px) + max(10svh,env(safe-area-inset-top))); padding-bottom:calc(var(--sheet-bottom,0px) + 15px + var(--safe-bottom)); box-shadow:var(--sheet-shadow); overflow:hidden; }
@@ -365,6 +362,9 @@
   #targets:has(#data-panel:not([hidden])) .sheet-head { flex-wrap:wrap; }
   #targets:has(#data-panel:not([hidden])) h2 { font-size:1.125rem; }
   #file-status { white-space:pre-line; }
+  #timings { margin-top:8px; font-size:.875rem; color:var(--muted); }
+  #timings summary { cursor:pointer; min-height:44px; padding:12px 0; text-align:center; }
+  #timing-values { margin:10px 0; white-space:pre-line; font-variant-numeric:tabular-nums; color:var(--ink); line-height:1.65; }
   #welcome-title { color:var(--forest-dark); }
   #welcome .sheet-body { line-height:1.4; overflow-wrap:anywhere; }
   #welcome dl { margin:0; }
@@ -477,6 +477,12 @@
       <p id="data-message" class="details" role="status"></p>
     </section>
     <button type="button" id="open-help" class="text-button" aria-haspopup="dialog">Help</button>
+    <details id="timings">
+      <summary>Performance</summary>
+      <p>Measure on this device for 30 minutes. Reopen Sprig to measure startup, then use it normally. Nothing is sent.</p>
+      <p id="timing-values"></p>
+      <button type="button" class="text-button" id="timing-toggle">Start measuring</button>
+    </details>
     </div>
     <div id="data-panel" class="sheet-body" hidden>
       <form id="csv-form" hidden>
@@ -586,6 +592,46 @@
 (async () => {
   "use strict";
   const $ = id => document.getElementById(id);
+  // Temporary, opt-in device diagnostics. No diary content is recorded.
+  let measureUntil = 0;
+  try { measureUntil = Number(localStorage.getItem("sprig-measure-until")); } catch {}
+  const measuring = () => measureUntil > Date.now();
+  const samples = new Map();
+  function measure(label,start) {
+    if (!measuring() || start == null) return;
+    requestAnimationFrame(() => {
+      if (measuring() && !document.hidden) samples.set(label,`${Math.round(performance.now()-start)} ms`);
+    });
+  }
+  function showTimings() {
+    $("timing-toggle").textContent = measuring() ? "Stop measuring" : "Start measuring";
+    $("timing-values").textContent = measuring()
+      ? ["Latest times to next frame",...[...samples].map(([label,value]) => `${label}: ${value}`)].join("\n") : "";
+  }
+  $("timings").ontoggle = showTimings;
+  $("timing-toggle").onclick = () => {
+    measureUntil = measuring() ? 0 : Date.now()+1800000;
+    samples.clear();
+    try { localStorage.setItem("sprig-measure-until",String(measureUntil)); } catch {}
+    showTimings();
+  };
+  let movingUntil = 0;
+  function sampleMotion() {
+    if (!measuring()) return;
+    const now = performance.now();
+    if (!movingUntil) {
+      let start,frames = 0;
+      requestAnimationFrame(function frame(time) {
+        if (time > movingUntil || !measuring() || document.hidden) { movingUntil = 0; return; }
+        start ??= time;
+        if (time-start >= 250) samples.set("Scrolling / drag",`${Math.round(1000*frames/(time-start))} fps`);
+        frames++;
+        requestAnimationFrame(frame);
+      });
+    }
+    movingUntil = now+80;
+  }
+  document.addEventListener("scroll",sampleMotion,{capture:true,passive:true});
   const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
   const escapeHTML = text => String(text).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const format = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -608,8 +654,8 @@
   let unavailable = false;
   const welcomeKey = "sprig-welcome-seen";
   let firstVisit = false;
-  let db, savedFoods;
-  const mealHistory = new Map();
+  let db, archive;
+  let library, sentLibrary;
   const state = {days:{}, recent:[]};
   const request = req => new Promise((resolve,reject) => {
     req.onsuccess = () => resolve(req.result);
@@ -640,36 +686,69 @@
       } else firstVisit = true;
     }
   } catch { db = null; unavailable = true; }
-  // Older custom foods, products and preferred servings are needed only for
-  // typed searches. Keep one copy per food instead of retaining every entry.
-  function readSavedFoods(meal) {
-    const foods = new Map();
-    const collect = items => {
-      for (let i = items.length-1; i >= 0; i--) {
-        if (meal && items[i].meal !== meal) continue;
-        const {food,portion} = items[i];
-        if (!foods.has(food.id)) foods.set(food.id,{...food,lastAmount:portion});
-        if (meal && foods.size === 15) return true;
-      }
-    };
-    if (!db || unavailable) {
-      for (const key of Object.keys(state.days).sort().reverse()) collect(state.days[key]);
-      return Promise.resolve(foods);
+  // A disposable summary of completed days. Today's entries stay live, so
+  // logging, moving, editing and undoing today's foods never rebuild history.
+  function collectDay(index,items) {
+    for (const {food,portion,meal} of items) {
+      const serving = {...food,lastAmount:portion};
+      index.foods.set(food.id,serving);
+      if (!meal) continue;
+      const recent = index.meals.get(meal) ?? new Map();
+      recent.delete(food.id);
+      recent.set(food.id,serving);
+      if (recent.size > 15) recent.delete(recent.keys().next().value);
+      index.meals.set(meal,recent);
+    }
+  }
+  function pastFoods(until) {
+    const empty = () => ({until,foods:new Map(),meals:new Map()});
+    if (!db) {
+      const index = empty();
+      for (const key of Object.keys(state.days).sort()) if (key < until) collectDay(index,state.days[key]);
+      return Promise.resolve(index);
     }
     return new Promise((resolve,reject) => {
-      const store = db.transaction("diary").objectStore("diary");
-      const cursor = store.openCursor(IDBKeyRange.bound("0000-01-01","9999-12-31"),"prev");
-      cursor.onerror = () => reject(cursor.error);
-      cursor.onsuccess = () => {
-        const row = cursor.result;
-        if (!row) return resolve(foods);
-        if (collect(row.value)) return resolve(foods);
-        row.continue();
+      // Serialize the summary with edits/imports. Read older diaries in
+      // bounded batches rather than dispatching a cursor event for every day.
+      const tx = db.transaction("diary","readwrite");
+      const store = tx.objectStore("diary");
+      let index, complete = false;
+      tx.onabort = () => complete ? resolve(index) : reject(tx.error);
+      tx.oncomplete = () => resolve(index);
+      const cached = store.get("foodIndex");
+      cached.onsuccess = () => {
+        index = cached.result;
+        if (index?.until === until) return;
+        const start = index && index.until < until ? index.until : "0000-01-01";
+        if (start === "0000-01-01") index = empty();
+        const dates = store.getAllKeys(IDBKeyRange.bound(start,until,false,true));
+        dates.onsuccess = () => {
+          const keys = dates.result;
+          function batch(i) {
+            if (i >= keys.length) {
+              index.until = until;
+              complete = true;
+              store.put(index,"foodIndex");
+              return;
+            }
+            const rows = store.getAll(IDBKeyRange.bound(keys[i],keys[Math.min(i+63,keys.length-1)]));
+            rows.onsuccess = () => {
+              for (const items of rows.result) collectDay(index,items);
+              batch(i+64);
+            };
+          }
+          batch(0);
+        };
       };
     });
   }
+  function historyIndex() {
+    return archive ??= pastFoods(currentDay).catch(error => { archive = null; throw error; });
+  }
   function save(keys = [dayKey(selectedDate)]) {
-    mealHistory.clear();
+    library = null;
+    const historic = keys.some(key => key !== currentDay);
+    if (historic) archive = null;
     if (!db) return;
     const tx = db.transaction("diary","readwrite");
     tx.onabort = () => {
@@ -677,6 +756,7 @@
       $("save-error").textContent = "Changes not saved";
     };
     const store = tx.objectStore("diary");
+    if (historic) store.delete("foodIndex");
     for (const key of keys) store.put(state.days[key],key);
     store.put(state.recent,"recent");
     // Start the commit now, even if the user immediately closes or reloads the app.
@@ -744,6 +824,7 @@
     $("last-backup").textContent = "Last backup: " + (stamp ? new Date(stamp).toLocaleDateString() : "Never");
   }
   $("open-targets").onclick = () => {
+    showTimings();
     fillTargets();
     pauseUndo();
     $("targets").showModal();
@@ -766,8 +847,7 @@
         restored(days,recent,settings) {
           dismissToast();
           clearDiarySelection();
-          mealHistory.clear();
-          savedFoods = library = sentLibrary = null;
+          archive = library = sentLibrary = null;
           state.days = {[selectedKey()]:days[selectedKey()] ?? []};
           state.recent = recent;
           if (settings) {
@@ -880,6 +960,22 @@
 
   const meals = Array.from($("meal-picker").options, option => option.value);
   $("edit-meal").replaceChildren(...meals.map(name => new Option(name,name)));
+  const rowCache = new WeakMap();
+  function entryRow(item) {
+    const {entryId,food,portion,meal} = item;
+    const cached = rowCache.get(item);
+    if (cached && cached.food === food && cached.portion === portion && cached.meal === meal) return cached.row;
+    const row = document.createElement("li");
+    row.className = "food-row logged-food";
+    row.dataset.edit = entryId;
+    row.dataset.meal = meals.includes(meal) ? meal : "";
+    row.innerHTML = `${pickFood(food,portion)}
+      <button type="button" class="food-action edit-entry">
+        <span class="sr-only">Edit </span>${foodCopy(food,portion)}<svg class="icon row-arrow" aria-hidden="true"><use href="#i-right"/></svg>
+      </button>`;
+    rowCache.set(item,{food,portion,meal,row});
+    return row;
+  }
   function render() {
     const now = today();
     const isToday = selectedKey() === dayKey(now);
@@ -910,19 +1006,19 @@
       $(`${key}-arc`).setAttribute("stroke-dasharray", goal ? arc(value, goal) : "0 100");
     }
     $("save-error").textContent = unavailable ? "Changes not saved" : "";
-    const rows = group => group.map(({entryId, food, portion, meal}) => `
-      <li class="food-row logged-food" data-meal="${meals.includes(meal) ? meal : ""}" data-edit="${escapeHTML(entryId)}">
-        ${pickFood(food,portion)}
-        <button type="button" class="food-action edit-entry">
-          <span class="sr-only">Edit </span>${foodCopy(food, portion)}<svg class="icon row-arrow" aria-hidden="true"><use href="#i-right"/></svg>
-        </button>
-      </li>`).join("");
-    $("foods").innerHTML = !items.length ? "" : rows(items.filter(item => !meals.includes(item.meal))) + meals.map(meal => {
+    const rows = items.filter(item => !meals.includes(item.meal)).map(entryRow);
+    if (items.length) for (const meal of meals) {
       const group = items.filter(item => item.meal === meal);
-      if (!group.length) return `<li class="empty-meal" data-meal="${meal}">${meal}</li>`;
-      const total = group.reduce((sum, {food, portion}) => sum + kcal(food, portion), 0);
-      return `<li class="meal-divider" data-meal="${meal}">${meal}<span>${number(total)} kcal</span></li>${rows(group)}`;
-    }).join("");
+      const divider = document.createElement("li");
+      divider.className = group.length ? "meal-divider" : "empty-meal";
+      divider.dataset.meal = divider.textContent = meal;
+      if (group.length) {
+        const total = group.reduce((sum, {food, portion}) => sum + kcal(food, portion), 0);
+        divider.appendChild(document.createElement("span")).textContent = `${number(total)} kcal`;
+      }
+      rows.push(divider,...group.map(entryRow));
+    }
+    list.replaceChildren(...rows);
     if (selectedEntries.size) updateDiarySelection();
   }
 
@@ -994,7 +1090,6 @@
     if (!undoAction) return;
     const before = new Set(entries().map(item => item.entryId));
     undoAction();
-    savedFoods = null;
     dismissToast();
     save();
     const after = new Set(entries().map(item => item.entryId));
@@ -1051,7 +1146,7 @@
     announce(`${selection.size} ${selection.size === 1 ? "food" : "foods"} selected.`);
   }
   $("add-group").onclick = () => addBatch([...selection.values()]);
-  let loading = true, common = [], worker, library, sentLibrary, mealOrder = [];
+  let loading = true, common = [], worker, mealOrder = [];
   let searchId = 0, waiting = false, pendingEnter = false;
   let requestController, searchTimer, showingBrands = false;
   function stopSearch() {
@@ -1063,45 +1158,44 @@
   }
   const credit = `<a class="credit" target="_blank" rel="noopener noreferrer" href="https://world.openfoodfacts.org/data">Open Food Facts · ODbL</a>`;
   const newId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  async function foodSuggestions(meal) {
+    const past = await historyIndex().catch(() => null);
+    const live = {foods:new Map(),meals:new Map([[meal,new Map(past?.meals.get(meal))]])};
+    collectDay(live,state.days[currentDay] || []);
+    return {past,live,preferred:new Map([...live.meals.get(meal)].reverse())};
+  }
   async function renderResults() {
+    const start = performance.now();
     stopSearch();
     const query = search.value.trim();
     const meal = $("meal-picker").value;
     const id = searchId;
-    if (!mealHistory.has(meal)) {
-      mealHistory.set(meal,readSavedFoods(meal).catch(() => new Map()));
-    }
-    const history = mealHistory.get(meal);
     if (!query) {
       results.replaceChildren();
       shownFoods = [];
-      const preferred = await history;
+      const {preferred} = await foodSuggestions(meal);
       if (id !== searchId) return;
       const recent = [...preferred.values(),...state.recent.filter(food => !preferred.has(food.id))];
       $("results-title").textContent = recent.length ? "Recent" : "Common";
       shownFoods = recent.length ? recent.slice(0,15).map(food => ({food,portion:food.lastAmount ?? 1})) : common;
       drawResults(loading ? "Loading foods…" : "USDA data unavailable. Reconnect and reload.");
+      if (shownFoods.length) measure("Suggestions",start);
       return;
     }
     $("results-title").textContent = "Search results";
+    lookupStart = start;
     waiting = true;
     shownFoods = [];
     if (loading || !library) drawResults("Loading foods…");
     if (!library) {
-      try {
-        const [saved,preferred] = await Promise.all([savedFoods ??= readSavedFoods(),history]);
-        if (id !== searchId) return;
-        const known = new Map(saved);
-        mealOrder = [...preferred.keys()];
-        for (const food of state.recent) known.set(food.id,food);
-        for (const food of preferred.values()) known.set(food.id,food);
-        library = [...known.values()];
-      } catch {
-        if (id !== searchId) return;
-        savedFoods = null;
-        mealOrder = [];
-        library = state.recent;
-      }
+      const {past,live,preferred} = await foodSuggestions(meal);
+      if (id !== searchId) return;
+      const known = new Map(past?.foods);
+      mealOrder = [...preferred.keys()];
+      for (const food of live.foods.values()) known.set(food.id,food);
+      for (const food of state.recent) known.set(food.id,food);
+      for (const food of preferred.values()) known.set(food.id,food);
+      library = [...known.values()];
     }
     if (productCode(query)) {
       finishLookup(id,library.filter(f => f.id === "off-"+normalizeCode(query)).map(food => ({food,portion:food.lastAmount ?? 1})));
@@ -1112,14 +1206,16 @@
     worker.postMessage({id,query,mealOrder,library:sentLibrary === library ? undefined : library});
     sentLibrary = library;
   }
+  let lookupStart;
   function finishLookup(id,foods) {
     if (id !== searchId) return;
+    if (foods.length) measure("Local search",lookupStart);
     waiting = false;
     shownFoods = foods;
     const query = search.value.trim();
     if (pendingEnter && foods.length) {
       pendingEnter = false;
-      drawResults("");
+      if (selection.size) drawResults("");
       return chooseFirst();
     }
     const immediate = pendingEnter && productCode(query);
@@ -1144,8 +1240,10 @@
     results.innerHTML = (shownFoods.some(r => r.food.id.startsWith("off-")) ? credit : "") + rows;
     updateSelection();
     results.scrollTop = 0;
-    const inset = resultsInset();
-    trayBody.scrollTop = search.value.trim() && trayBody.clientHeight - inset < 44 ? inset : 0;
+    if (search.value.trim() && trayBody.clientHeight) {
+      const inset = resultsInset();
+      trayBody.scrollTop = trayBody.clientHeight - inset < 44 ? inset : 0;
+    } else trayBody.scrollTop = 0;
     if (search.value.trim()) announce(shownFoods.length ? `${shownFoods.length} ${shownFoods.length === 1 ? "result" : "results"}.` : empty);
   }
   async function searchBrands() {
@@ -1215,13 +1313,15 @@
   };
   function openSheet() {
     if (dock.classList.contains("expanded")) return;
+    const start = performance.now();
     refreshDay();
     if (dock.inert) return;
     pauseUndo();
     const period = mealPeriod();
-    $("meal-picker").value = mealChoice?.key === period.key && meals.includes(mealChoice.meal)
+    const meal = mealChoice?.key === period.key && meals.includes(mealChoice.meal)
       ? mealChoice.meal : period.meal;
-    library = null;
+    if ($("meal-picker").value !== meal) library = null;
+    $("meal-picker").value = meal;
     $("custom-form").reset();
     showCustom(false);
     dock.classList.add("expanded");
@@ -1232,6 +1332,7 @@
     $("shade").hidden = false;
     document.querySelector(".app").inert = true;
     dock.scrollTop = 0;
+    measure("Open tray",start);
     // Leave the tray and input in their final geometry before the keyboard opens.
     if (motion.matches && !dock.classList.contains("pulling")) {
       animate($("shade"),[{opacity:0},{opacity:1}],170);
@@ -1266,6 +1367,7 @@
   }
   function addBatch(batch) {
     if (!batch.length) return;
+    const start = performance.now();
     const key = selectedKey();
     const meal = $("meal-picker").value;
     const previousEntries = entries();
@@ -1275,13 +1377,11 @@
     state.days[key] = previousEntries.concat(added);
     const recent = batch.map(({food,portion}) => ({...food,lastAmount:portion,uses:(food.uses || 0)+1}));
     state.recent = recent.concat(previousRecent.filter(item => !ids.has(item.id))).slice(0,20);
-    savedFoods?.then(foods => {
-      for (const food of recent) foods.set(food.id,food);
-    }, () => {});
     closeSheet();
     save();
     render();
     showAddedRows(new Set(added.map(item => item.entryId)));
+    measure("Log food",start);
     toast(`Added ${batch.length === 1 ? batch[0].food.name : batch.length+" foods"}`, () => {
       state.days[key] = previousEntries;
       state.recent = previousRecent;
@@ -1289,6 +1389,7 @@
   }
   let navigation = 0;
   async function selectDay(date) {
+    const start = performance.now();
     if (!Number.isFinite(date.getTime()) || date > today()) return;
     const key = dayKey(date);
     const changed = key !== selectedKey();
@@ -1315,7 +1416,13 @@
       }
     }
     dock.inert = list.inert = overview.inert = false;
+    // Retain a small navigation window, not every date visited this session.
+    if (db && !unavailable) {
+      const older = Object.keys(state.days).filter(day => day !== currentDay && day !== key);
+      for (const day of older.slice(0,-5)) delete state.days[day];
+    }
     render();
+    if (changed) measure("Change date",start);
     if (changed && motion.matches) {
       for (const element of [$("date-label"), document.querySelector(".gauge-copy"), $("macros"), list]) {
         element.getAnimations().forEach(animation => animation.cancel());
@@ -1335,6 +1442,7 @@
     if (currentDay === dayKey(today()) || document.querySelector("dialog[open],.dock.expanded")) return;
     const followToday = selectedKey() === currentDay;
     currentDay = dayKey(today());
+    archive = library = null;
     selectDay(followToday ? today() : selectedDate);
   }
   document.addEventListener("visibilitychange", refreshDay);
@@ -1392,7 +1500,6 @@
     if (!count) return;
     const removed = new Set(selectedEntries);
     state.days[key] = before.filter(item => !removed.has(item.entryId));
-    savedFoods = null;
     clearDiarySelection();
     save();
     renderRemoval(removed);
@@ -1452,13 +1559,14 @@
   }
   function scrollDrag() {
     if (!drag?.preview) return;
-    const bottom = dock.getBoundingClientRect().top;
-    const speed = drag.clientY < 48 ? -9 : drag.clientY > bottom - 42 ? 9 : 0;
-    if (speed) {
+    sampleMotion();
+    drag.frame = 0;
+    const speed = drag.clientY < 48 ? -9 : drag.clientY > drag.bottom - 42 ? 9 : 0;
+    if (speed && (speed < 0 ? scrollY > 0 : scrollY + innerHeight < document.documentElement.scrollHeight)) {
       window.scrollBy(0,speed);
-      pointAt(drag.clientX,drag.clientY);
+      drag.frame = requestAnimationFrame(scrollDrag);
     }
-    drag.frame = requestAnimationFrame(scrollDrag);
+    pointAt(drag.clientX,drag.clientY);
   }
   list.addEventListener("pointermove", event => {
     if (event.pointerId !== drag?.id) return;
@@ -1471,6 +1579,7 @@
       clearTimeout(drag.timer);
       dismissToast();
       const rect = row.getBoundingClientRect();
+      drag.bottom = dock.getBoundingClientRect().top;
       const preview = document.createElement("div");
       preview.className = "food-row drag-preview";
       preview.innerHTML = row.innerHTML;
@@ -1481,14 +1590,13 @@
       drag.preview = preview;
       row.classList.add("drag-source");
       list.classList.add("dragging");
-      drag.frame = requestAnimationFrame(scrollDrag);
       ignoreClick = true;
     }
     if (Math.hypot(event.clientX-x,event.clientY-y) >= 7) drag.moved = true;
     drag.preview.style.transform = `translate(${event.clientX-x}px,${event.clientY-y-(drag.identifier != null ? 52 : 18)}px)`;
     drag.clientX = event.clientX;
     drag.clientY = event.clientY;
-    pointAt(event.clientX,event.clientY);
+    if (!drag.frame) drag.frame = requestAnimationFrame(scrollDrag);
   }
   function finishDrag(event,point = event) {
     if (!drag || (event.pointerId != null && event.pointerId !== drag.id)) return;
@@ -1813,7 +1921,6 @@
     item.meal = meal;
     item.portion = after;
     item.food = editing.food;
-    savedFoods = null;
     state.recent = state.recent.map(f => f.id === item.food.id ? {...f,unit:item.food.unit,lastAmount:after} : f);
     save();
     render();
@@ -1827,13 +1934,13 @@
     if (index < 0) return;
     editSheet.close();
     state.days[key].splice(index, 1);
-    savedFoods = null;
     save();
     renderRemoval(new Set([item.entryId]));
     $("grip").focus({ preventScroll: true });
     toast(`Removed ${item.food.name}`, () => state.days[key].splice(index, 0, item));
   });
   render();
+  measure("Startup",0);
   if (firstVisit) {
     showGuide(false);
     try { localStorage.setItem(welcomeKey,"1"); } catch { /* Storage may be restricted. */ }
