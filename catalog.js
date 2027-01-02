@@ -65,31 +65,49 @@ function parseSearch(input) {
   return {amount, unit: measured ? unit : null, terms:words(name), name};
 }
 
-let catalog = [], nutrientKeys = [];
+let catalog = [], nutrientKeys = [], nutrientColumns;
+const searchText = name => ` ${words(name).join(" ")} `;
 async function loadFoods() {
-  const url = "sr-legacy.gz?v=1";
+  const url = "sr-search.gz?v=1";
   const cache = await globalThis.caches?.open("sprig-data").catch(() => null);
   const cached = await cache?.match(url);
-  const response = cached || await fetch(url);
-  if (!response.ok) throw Error("Database unavailable");
-  if (!cached && cache) cache.put(url,response.clone()).catch(console.error);
+  const previous = "sr-legacy.gz?v=1";
+  const legacy = !cached && await cache?.match(previous);
+  // Don't block an existing installation on a slow network during upgrade.
+  const download = !cached && fetch(url).catch(() => null);
+  const response = cached || legacy || await download;
+  if (!response?.ok) throw Error("Database unavailable");
+  const copy = !cached && !legacy && cache ? response.clone() : null;
   const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
-  const [keys, rows] = await new Response(stream).json();
+  const [keys, ids, names, columns, weights, terms] = await new Response(stream).json();
   nutrientKeys = keys;
-  catalog = rows.map(([id, description, values, measures]) => {
+  nutrientColumns = columns;
+  // v26's cached rows are still usable during an offline upgrade.
+  catalog = ids.map((record,i) => {
+    const id = columns ? record : record[0];
+    const description = columns ? names[i] : record[1];
     const [name = description, preferred, art] = staples.get(id) || [];
-    const tokens = words(staples.has(id) ? name + " " + description : name);
-    return {id:`usda-${id}`, name, art, preferred, values, measures, tokens, common:staples.has(id)};
+    const common = staples.has(id);
+    const tokens = common ? searchText(name+" "+description) : terms?.[i] || searchText(description);
+    return {id:`usda-${id}`, name, art, preferred, values:columns ? i : record[2],
+      measures:columns ? weights[i] : record[3], tokens, common};
   });
+  if (copy) cache.put(url,copy).catch(console.error);
+  if (legacy) download.then(fresh => {
+    if (fresh?.ok) return cache.put(url,fresh).then(() => cache.delete(previous));
+  }).catch(console.error);
 }
 function expand(row) {
-  if (!row.values) return row;
+  if (row.values == null) return row;
   const {id, name, art, measures, preferred, values} = row;
   const units = measures.filter(([name],i) => measures.findIndex(([other]) => name === other) === i);
   units.push(["g",1], ["oz",28.349523125], ["lb",453.59237], ["kg",1000]);
   const unit = units.find(([label]) => label === preferred || unitKey(label) === preferred)?.[0] || measures[0]?.[0] || "g";
   const food = {id, name, art, units, unit};
-  values.forEach((value,i) => { if (value != null) food[nutrientKeys[i]] = value; });
+  nutrientKeys.forEach((key,i) => {
+    const value = nutrientColumns ? nutrientColumns[i][values] : values[i];
+    if (value != null) food[key] = value;
+  });
   return food;
 }
 const weight = food => food.units?.find(([label]) => label === food.unit)?.[1];
@@ -101,12 +119,12 @@ let searchPool;
 function candidates(recent,prefix) {
   if (searchPool?.recent !== recent || searchPool.catalog !== catalog) {
     const personal = recent.filter(f => !catalog.length || !f.id.startsWith("usda-"))
-      .map(food => ({...food,tokens:words(food.name)}));
+      .map(food => ({...food,tokens:searchText(food.name)}));
     searchPool = {recent,catalog,history:new Map(recent.map(f => [f.id,f])),all:personal.concat(catalog)};
   }
   if (prefix !== searchPool.prefix) {
     const source = searchPool.prefix && prefix.startsWith(searchPool.prefix) ? searchPool.matches : searchPool.all;
-    searchPool.matches = source.filter(food => food.tokens.some(w => w.startsWith(prefix)));
+    searchPool.matches = source.filter(food => food.tokens.includes(" "+prefix));
     searchPool.prefix = prefix;
   }
   return searchPool;
@@ -119,15 +137,15 @@ function lookup(input, recent, limit = 24, mealOrder = []) {
   const hits = [];
   for (const food of matches) {
     const {tokens, common} = food;
-    if (!rest.every(t => tokens.some(w => w.startsWith(t)))) continue;
+    if (!rest.every(t => tokens.includes(" "+t))) continue;
     const previous = history.get(food.id);
     if (unit && !["g","kg","lb","oz"].includes(unit) && food.measures && !food.measures.some(([u]) => unitKey(u) === unit)) continue;
     if (unit && !food.measures && !food.units?.some(([u]) => unitKey(u) === unit) && !(unit === "serving" && !food.units)) continue;
     const rank = previous ? mealOrder.indexOf(food.id) : -1;
-    const score = (rank < 0 ? 0 : 20 - rank) + (previous ? 12 : 0) + (common ? 25 : 0) + (tokens[0] === terms[0] ? 14 : 0)
+    const score = (rank < 0 ? 0 : 20 - rank) + (previous ? 12 : 0) + (common ? 25 : 0) + (tokens.startsWith(` ${terms[0]} `) ? 14 : 0)
       + (previous ? Math.min(6, previous.uses || 1) : 0)
       + (["usda-168878","usda-171477"].includes(food.id) ? 2 : 0)
-      + terms.filter(t => tokens.includes(t)).length * 50 - food.name.length / 50;
+      + terms.filter(t => tokens.includes(` ${t} `)).length * 50 - food.name.length / 50;
     hits.push({food, previous, score});
   }
   return hits.sort((a,b) => b.score - a.score).slice(0,limit).map(hit => {

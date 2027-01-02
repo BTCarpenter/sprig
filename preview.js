@@ -3,7 +3,7 @@ let initial, previous;
 async function check() {
   try {
     if (document.hidden) return;
-    const stamps = await Promise.all(["index.html", "catalog.js", "data.js"].map(async path => {
+    const stamps = await Promise.all(["index.html", "catalog.js", "data.js", "timings.js"].map(async path => {
       const response = await fetch(`${path}?preview`, {method:"HEAD", cache:"no-store"});
       if (!response.ok) throw Error("Preview offline");
       return response.headers.get("last-modified") + response.headers.get("content-length");

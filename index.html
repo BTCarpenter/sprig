@@ -479,47 +479,9 @@
     <button type="button" id="open-help" class="text-button" aria-haspopup="dialog">Help</button>
     <details id="timings">
       <summary>Performance</summary>
-      <p>Measure on this device for 30 minutes. Reopen Sprig to measure startup, then use it normally. Nothing is sent.</p>
-      <p id="timing-values"></p>
-      <button type="button" class="text-button" id="timing-toggle">Start measuring</button>
     </details>
     </div>
-    <div id="data-panel" class="sheet-body" hidden>
-      <form id="csv-form" hidden>
-        <label>Date range<select id="csv-range">
-          <option value="7">Last 7 days</option><option value="30">Last 30 days</option>
-          <option value="all">All time</option><option value="custom">Custom</option>
-        </select></label>
-        <fieldset id="csv-dates" hidden disabled>
-          <label class="field">From<input id="csv-from" type="date" required></label>
-          <label class="field">Through<input id="csv-to" type="date" required></label>
-        </fieldset>
-        <button class="primary">Create CSV</button>
-      </form>
-      <div id="restore-panel" hidden>
-        <p>Choose a Sprig backup (.json) to preview it before importing.</p>
-        <input type="file" id="backup-file" accept=".json,application/json" hidden>
-        <button class="text-button" id="choose-backup">Choose file</button>
-        <div id="restore-options" hidden>
-          <h3 id="restore-summary"></h3>
-          <p id="restore-count"></p>
-          <button class="primary" id="merge-backup">Merge</button>
-          <p>Add missing entries. Keep current entries, targets and preferences.</p>
-          <button class="text-button danger" id="replace-backup">Replace existing data…</button>
-        </div>
-        <div id="replace-confirm" hidden>
-          <h3>Replace all data?</h3>
-          <p>This will overwrite your entire diary, recent foods, targets and preferences with this backup. This can’t be undone.</p>
-          <button class="text-button danger" id="confirm-replace">Replace all data</button>
-          <button class="text-button" id="cancel-replace">Cancel</button>
-        </div>
-      </div>
-      <p id="file-status" role="status"></p>
-      <div id="file-actions" hidden>
-        <button id="share-file" class="primary">Share or save</button>
-        <button id="download-file" class="text-button">Download</button>
-      </div>
-    </div>
+    <div id="data-panel" class="sheet-body" hidden></div>
   </dialog>
   <dialog id="welcome" aria-labelledby="welcome-title">
     <button class="grip" type="button" aria-label="Close guide"></button>
@@ -603,35 +565,15 @@
       if (measuring() && !document.hidden) samples.set(label,`${Math.round(performance.now()-start)} ms`);
     });
   }
-  function showTimings() {
-    $("timing-toggle").textContent = measuring() ? "Stop measuring" : "Start measuring";
-    $("timing-values").textContent = measuring()
-      ? ["Latest times to next frame",...[...samples].map(([label,value]) => `${label}: ${value}`)].join("\n") : "";
+  let timings;
+  async function loadTimings() {
+    try {
+      const {setupTimings} = await import("./timings.js");
+      timings ??= setupTimings($,samples,measuring,until => { measureUntil = until; });
+      timings.show();
+    } catch { $("data-message").textContent = "Couldn’t open performance tools."; }
   }
-  $("timings").ontoggle = showTimings;
-  $("timing-toggle").onclick = () => {
-    measureUntil = measuring() ? 0 : Date.now()+1800000;
-    samples.clear();
-    try { localStorage.setItem("sprig-measure-until",String(measureUntil)); } catch {}
-    showTimings();
-  };
-  let movingUntil = 0;
-  function sampleMotion() {
-    if (!measuring()) return;
-    const now = performance.now();
-    if (!movingUntil) {
-      let start,frames = 0;
-      requestAnimationFrame(function frame(time) {
-        if (time > movingUntil || !measuring() || document.hidden) { movingUntil = 0; return; }
-        start ??= time;
-        if (time-start >= 250) samples.set("Scrolling / drag",`${Math.round(1000*frames/(time-start))} fps`);
-        frames++;
-        requestAnimationFrame(frame);
-      });
-    }
-    movingUntil = now+80;
-  }
-  document.addEventListener("scroll",sampleMotion,{capture:true,passive:true});
+  $("timings").ontoggle = () => { if ($("timings").open) loadTimings(); };
   const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
   const escapeHTML = text => String(text).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const format = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -688,19 +630,21 @@
   } catch { db = null; unavailable = true; }
   // A disposable summary of completed days. Today's entries stay live, so
   // logging, moving, editing and undoing today's foods never rebuild history.
+  function rememberMeal(index,meal,serving) {
+    const recent = index.meals.get(meal) ?? new Map();
+    recent.delete(serving.id);
+    recent.set(serving.id,serving);
+    if (recent.size > 15) recent.delete(recent.keys().next().value);
+    index.meals.set(meal,recent);
+  }
   function collectDay(index,items) {
     for (const {food,portion,meal} of items) {
       const serving = {...food,lastAmount:portion};
       index.foods.set(food.id,serving);
-      if (!meal) continue;
-      const recent = index.meals.get(meal) ?? new Map();
-      recent.delete(food.id);
-      recent.set(food.id,serving);
-      if (recent.size > 15) recent.delete(recent.keys().next().value);
-      index.meals.set(meal,recent);
+      if (meal) rememberMeal(index,meal,serving);
     }
   }
-  function pastFoods(until) {
+  function pastFoods(until,cache = true) {
     const empty = () => ({until,foods:new Map(),meals:new Map()});
     if (!db) {
       const index = empty();
@@ -710,34 +654,75 @@
     return new Promise((resolve,reject) => {
       // Serialize the summary with edits/imports. Read older diaries in
       // bounded batches rather than dispatching a cursor event for every day.
-      const tx = db.transaction("diary","readwrite");
+      const tx = db.transaction("diary",cache ? "readwrite" : "readonly");
       const store = tx.objectStore("diary");
       let index, complete = false;
-      tx.onabort = () => complete ? resolve(index) : reject(tx.error);
+      tx.onabort = () => {
+        if (complete) resolve(index);
+        else if (cache) resolve(pastFoods(until,false));
+        else reject(tx.error);
+      };
       tx.oncomplete = () => resolve(index);
       const cached = store.get("foodIndex");
       cached.onsuccess = () => {
         index = cached.result;
-        if (index?.until === until) return;
-        const start = index && index.until < until ? index.until : "0000-01-01";
-        if (start === "0000-01-01") index = empty();
-        const dates = store.getAllKeys(IDBKeyRange.bound(start,until,false,true));
+        if (index?.until === until && index.monthly) return;
+        // Midnight only adds newly completed dates. No old blocks need
+        // reading; their last-date markers are checked on historical edits.
+        if (index?.monthly && index.until < until) {
+          const added = store.getAll(IDBKeyRange.bound(index.until,until,false,true));
+          added.onsuccess = () => {
+            for (const items of added.result) collectDay(index,items);
+            index.until = until;
+            complete = true;
+            if (cache) store.put(index,"foodIndex");
+          };
+          return;
+        }
+        index = empty();
+        index.monthly = true;
+        const dates = store.getAllKeys(IDBKeyRange.bound("0000-01-01",until,false,true));
         dates.onsuccess = () => {
-          const keys = dates.result;
-          function batch(i) {
-            if (i >= keys.length) {
-              index.until = until;
-              complete = true;
-              store.put(index,"foodIndex");
-              return;
+          const months = new Map();
+          for (const key of dates.result) {
+            const month = key.slice(0,7);
+            if (!months.has(month)) months.set(month,[]);
+            months.get(month).push(key);
+          }
+          const summaries = new Map();
+          const finish = () => {
+            if (summaries.size !== months.size) return;
+            for (const month of months.keys()) {
+              const summary = summaries.get(month);
+              for (const [id,food] of summary.foods) index.foods.set(id,food);
+              for (const [meal,foods] of summary.meals) {
+                for (const food of foods.values()) rememberMeal(index,meal,food);
+              }
             }
-            const rows = store.getAll(IDBKeyRange.bound(keys[i],keys[Math.min(i+63,keys.length-1)]));
-            rows.onsuccess = () => {
-              for (const items of rows.result) collectDay(index,items);
-              batch(i+64);
+            complete = true;
+            if (cache) store.put(index,"foodIndex");
+          };
+          if (!months.size) return finish();
+          for (const [month,keys] of months) {
+            const key = "month:"+month;
+            const cachedMonth = store.get(key);
+            cachedMonth.onsuccess = () => {
+              const summary = cachedMonth.result;
+              if (summary?.last === keys.at(-1)) {
+                summaries.set(month,summary);
+                finish();
+                return;
+              }
+              const rows = store.getAll(IDBKeyRange.bound(keys[0],keys.at(-1)));
+              rows.onsuccess = () => {
+                const block = {last:keys.at(-1),foods:new Map(),meals:new Map()};
+                for (const items of rows.result) collectDay(block,items);
+                if (cache) store.put(block,key);
+                summaries.set(month,block);
+                finish();
+              };
             };
           }
-          batch(0);
         };
       };
     });
@@ -756,7 +741,10 @@
       $("save-error").textContent = "Changes not saved";
     };
     const store = tx.objectStore("diary");
-    if (historic) store.delete("foodIndex");
+    if (historic) {
+      store.delete("foodIndex");
+      for (const key of keys) store.delete("month:"+key.slice(0,7));
+    }
     for (const key of keys) store.put(state.days[key],key);
     store.put(state.recent,"recent");
     // Start the commit now, even if the user immediately closes or reloads the app.
@@ -824,7 +812,7 @@
     $("last-backup").textContent = "Last backup: " + (stamp ? new Date(stamp).toLocaleDateString() : "Never");
   }
   $("open-targets").onclick = () => {
-    showTimings();
+    timings?.show();
     fillTargets();
     pauseUndo();
     $("targets").showModal();
@@ -848,7 +836,7 @@
           dismissToast();
           clearDiarySelection();
           archive = library = sentLibrary = null;
-          state.days = {[selectedKey()]:days[selectedKey()] ?? []};
+          state.days = {[currentDay]:days[currentDay] ?? [],[selectedKey()]:days[selectedKey()] ?? []};
           state.recent = recent;
           if (settings) {
             targets = settings;
@@ -961,6 +949,10 @@
   const meals = Array.from($("meal-picker").options, option => option.value);
   $("edit-meal").replaceChildren(...meals.map(name => new Option(name,name)));
   const rowCache = new WeakMap();
+  const dividers = new Map();
+  const dayFormat = new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric"});
+  const yearFormat = new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric",year:"numeric"});
+  const weekdayFormat = new Intl.DateTimeFormat("en-US",{weekday:"short"});
   function entryRow(item) {
     const {entryId,food,portion,meal} = item;
     const cached = rowCache.get(item);
@@ -979,11 +971,14 @@
   function render() {
     const now = today();
     const isToday = selectedKey() === dayKey(now);
-    const prefix = isToday ? "Today" : selectedKey() === dayKey(shift(now,-1)) ? "Yesterday" : selectedDate.toLocaleDateString("en-US",{weekday:"short"});
-    const date = selectedDate.toLocaleDateString("en-US",{month:"short",day:"numeric",year:selectedDate.getFullYear() === now.getFullYear() ? undefined : "numeric"});
-    $("date-label").textContent = `${prefix} · ${date}`;
-    $("date-label").dateTime = $("date-picker").value = selectedKey();
-    $("date-picker").max = dayKey(now);
+    if ($("date-label").dateTime !== selectedKey() || $("date-picker").max !== dayKey(now)) {
+      const prefix = isToday ? "Today" : selectedKey() === dayKey(shift(now,-1)) ? "Yesterday" : weekdayFormat.format(selectedDate);
+      const date = (selectedDate.getFullYear() === now.getFullYear() ? dayFormat : yearFormat).format(selectedDate);
+      $("date-label").textContent = `${prefix} · ${date}`;
+      $("date-label").dateTime = selectedKey();
+      $("date-picker").max = dayKey(now);
+    }
+    $("date-picker").value = selectedKey();
     $("next").disabled = isToday;
     const items = entries();
     const goal = targets.kcal;
@@ -1009,24 +1004,36 @@
     const rows = items.filter(item => !meals.includes(item.meal)).map(entryRow);
     if (items.length) for (const meal of meals) {
       const group = items.filter(item => item.meal === meal);
-      const divider = document.createElement("li");
-      divider.className = group.length ? "meal-divider" : "empty-meal";
-      divider.dataset.meal = divider.textContent = meal;
-      if (group.length) {
-        const total = group.reduce((sum, {food, portion}) => sum + kcal(food, portion), 0);
-        divider.appendChild(document.createElement("span")).textContent = `${number(total)} kcal`;
+      const total = group.length ? group.reduce((sum, {food, portion}) => sum + kcal(food, portion), 0) : null;
+      if (dividers.get(meal)?.total !== total) {
+        const divider = document.createElement("li");
+        divider.className = group.length ? "meal-divider" : "empty-meal";
+        divider.dataset.meal = divider.textContent = meal;
+        if (group.length) divider.appendChild(document.createElement("span")).textContent = `${number(total)} kcal`;
+        dividers.set(meal,{total,divider});
       }
-      rows.push(divider,...group.map(entryRow));
+      rows.push(dividers.get(meal).divider,...group.map(entryRow));
     }
-    list.replaceChildren(...rows);
+    // Leave unchanged rows attached so editing one food doesn't restart
+    // animations, discard focus or recreate every accessibility node.
+    const keep = new Set(rows);
+    for (const row of [...list.children]) if (!keep.has(row)) row.remove();
+    let next = list.firstElementChild;
+    for (const row of rows) {
+      if (row === next) next = next.nextElementSibling;
+      else list.insertBefore(row,next);
+    }
     if (selectedEntries.size) updateDiarySelection();
   }
 
   function showAddedRows(ids) {
     if (!motion.matches) return;
-    for (const row of list.querySelectorAll(".logged-food")) {
-      if (ids.has(row.dataset.edit)) animate(row,[{opacity:.55,transform:"translateY(4px)"},{opacity:1,transform:"none"}],160);
-    }
+    const added = [...list.querySelectorAll(".logged-food")].filter(row => ids.has(row.dataset.edit));
+    const visible = added.length === 1 ? added : added.filter(row => {
+      const rect = row.getBoundingClientRect();
+      return rect.bottom > 0 && rect.top < innerHeight;
+    });
+    for (const row of visible) animate(row,[{opacity:.55,transform:"translateY(4px)"},{opacity:1,transform:"none"}],160);
   }
   // Render immediately; only inert paint copies of visible deleted rows linger.
   function renderRemoval(ids) {
@@ -1039,16 +1046,17 @@
         positions.set(row.dataset.edit,rect.top);
         continue;
       }
-      const ghost = document.createElement("div");
+      const ghost = row.cloneNode(true);
+      ghost.removeAttribute("data-edit");
+      ghost.removeAttribute("data-meal");
       ghost.className = "food-row removing-row";
       ghost.inert = true;
       ghost.setAttribute("aria-hidden","true");
-      ghost.innerHTML = row.innerHTML;
       Object.assign(ghost.style,{left:`${rect.left}px`,top:`${rect.top}px`,width:`${rect.width}px`});
       document.body.append(ghost);
       // The divider and controls disappear from the real list synchronously.
       const fade = animate(ghost,[{opacity:.48,transform:"none"},{opacity:0,transform:"translateY(-5px)"}],120);
-      fade.finished.then(() => ghost.remove(), () => ghost.remove());
+      fade.onfinish = fade.oncancel = () => ghost.remove();
     }
     render();
     const shifted = [...list.querySelectorAll(".logged-food")].filter(row => positions.has(row.dataset.edit))
@@ -1559,7 +1567,7 @@
   }
   function scrollDrag() {
     if (!drag?.preview) return;
-    sampleMotion();
+    timings?.sampleMotion();
     drag.frame = 0;
     const speed = drag.clientY < 48 ? -9 : drag.clientY > drag.bottom - 42 ? 9 : 0;
     if (speed && (speed < 0 ? scrollY > 0 : scrollY + innerHeight < document.documentElement.scrollHeight)) {
@@ -1941,6 +1949,7 @@
   });
   render();
   measure("Startup",0);
+  if (measuring()) loadTimings();
   if (firstVisit) {
     showGuide(false);
     try { localStorage.setItem(welcomeKey,"1"); } catch { /* Storage may be restricted. */ }
