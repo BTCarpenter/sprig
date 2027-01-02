@@ -95,15 +95,31 @@ function expand(row) {
 const weight = food => food.units?.find(([label]) => label === food.unit)?.[1];
 const scale = (food, amount = 1) => amount * (food.units ? weight(food) / 100 : 1);
 
+// Reuse personal tokens and narrow the previous prefix as the user types.
+// Only filter by the first term here: units and other terms can change freely.
+let searchPool;
+function candidates(recent,prefix) {
+  if (searchPool?.recent !== recent || searchPool.catalog !== catalog) {
+    const personal = recent.filter(f => !catalog.length || !f.id.startsWith("usda-"))
+      .map(food => ({...food,tokens:words(food.name)}));
+    searchPool = {recent,catalog,history:new Map(recent.map(f => [f.id,f])),all:personal.concat(catalog)};
+  }
+  if (prefix !== searchPool.prefix) {
+    const source = searchPool.prefix && prefix.startsWith(searchPool.prefix) ? searchPool.matches : searchPool.all;
+    searchPool.matches = source.filter(food => food.tokens.some(w => w.startsWith(prefix)));
+    searchPool.prefix = prefix;
+  }
+  return searchPool;
+}
 function lookup(input, recent, limit = 24, mealOrder = []) {
   const {terms, amount, unit} = parseSearch(input);
   if (!terms.length || (amount !== undefined && !(amount >= .001 && amount <= 99999))) return [];
-  const history = new Map(recent.map(f => [f.id, f]));
-  const personal = recent.filter(f => !catalog.length || !f.id.startsWith("usda-")).map(food => ({...food, tokens: words(food.name)}));
+  const {history,matches} = candidates(recent,terms[0]);
+  const rest = terms.slice(1);
   const hits = [];
-  for (const food of personal.concat(catalog)) {
+  for (const food of matches) {
     const {tokens, common} = food;
-    if (!terms.every(t => tokens.some(w => w.startsWith(t)))) continue;
+    if (!rest.every(t => tokens.some(w => w.startsWith(t)))) continue;
     const previous = history.get(food.id);
     if (unit && !["g","kg","lb","oz"].includes(unit) && food.measures && !food.measures.some(([u]) => unitKey(u) === unit)) continue;
     if (unit && !food.measures && !food.units?.some(([u]) => unitKey(u) === unit) && !(unit === "serving" && !food.units)) continue;

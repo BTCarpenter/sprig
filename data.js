@@ -80,6 +80,7 @@ function diary(db,incoming,replace = false,range) {
         const recent = current.get("recent") ?? [];
         result = {days,recent,targets:current.get("targets")};
         if (!incoming) return;
+        store.delete("foodIndex");
         const seen = new Set();
         for (const list of Object.values(days)) for (const row of list) seen.add(row.entryId);
         result.added = 0;
