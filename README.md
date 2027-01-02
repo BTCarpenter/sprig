@@ -26,10 +26,12 @@ Files are created locally and contain readable personal data. Only your chosen d
 
 ## Development
 
-Startup reads today’s diary, recents and targets from IndexedDB. Other dates load on demand. On first use, the add tray summarizes past days in batches of 64, keeping the latest portion per food and the last 15 per meal. The derived `foodIndex` is extended on new days and discarded on historical edits or imports. Today’s changes are applied in memory. The index is excluded from backups. `catalog.js` runs USDA indexing and lookup in a worker after the diary renders, with a main-thread fallback.
+Startup reads today’s diary, recents and targets from IndexedDB. Other dates load on demand. The add tray summarizes past days by month, keeping the latest portion per food and the last 15 per meal. New days extend `foodIndex`; historical edits and merges invalidate just the affected monthly summaries and the combined index. Today’s changes are applied in memory. These disposable indexes are excluded from backups.
+
+`catalog.js` loads compressed, pre-indexed USDA columns in a worker after the diary renders, with a main-thread fallback. Data and performance panels are created on demand. Their modules are cached for offline use.
 
 For a device check, open **Settings → Performance → Start measuring**. Fully close and reopen Sprig, open the tray, search, log a food and switch dates. Return to Performance for the most recent times to the next animation frame. Scroll or drag continuously for at least a quarter second to sample frame rate. These are browser timings, not measurements of OS launch time or GPU presentation. Only the 30-minute expiry is persisted; results stay in memory for the current launch.
 
 Run `python3 -m http.server 8147 --bind 127.0.0.1` in this directory and visit `http://127.0.0.1:8147/?live`. No build step. Increment the shell version in `sw.js` when updating offline assets.
 
-The catalog uses USDA FoodData Central [SR Legacy](https://fdc.nal.usda.gov/download-datasets/). To regenerate it, download the CSV archive linked in `import_usda.py` and run `python3 import_usda.py path/to/archive.zip`.
+The catalog uses USDA FoodData Central [SR Legacy](https://fdc.nal.usda.gov/download-datasets/). Generate `sr-search.gz` with `python3 import_usda.py --reindex` from the original `sr-legacy.gz`, or run `python3 import_usda.py path/to/archive.zip` with the CSV archive linked in `import_usda.py`. The original file supports older clients. Increment the catalog cache URL for data changes.

@@ -71,14 +71,16 @@ function diary(db,incoming,replace = false,range) {
       } catch { tx.abort(); }
       return;
     }
-    const keys = store.getAllKeys(range);
-    const rows = store.getAll(range);
+    const dates = range ?? IDBKeyRange.bound("0000-01-01","9999-12-31");
+    const savedRecent = store.get("recent"), settings = store.get("targets");
+    const keys = store.getAllKeys(dates);
+    const rows = store.getAll(dates);
     rows.onsuccess = () => {
       try {
         const current = new Map(keys.result.map((key,i) => [key,rows.result[i]]));
         const days = Object.fromEntries([...current].filter(([key]) => dateKey(key)));
-        const recent = current.get("recent") ?? [];
-        result = {days,recent,targets:current.get("targets")};
+        const recent = savedRecent.result ?? [];
+        result = {days,recent,targets:settings.result};
         if (!incoming) return;
         store.delete("foodIndex");
         const seen = new Set();
@@ -89,6 +91,7 @@ function diary(db,incoming,replace = false,range) {
           if (!fresh.length) continue;
           result.added += fresh.length;
           days[key] = (days[key] || []).concat(fresh);
+          store.delete("month:"+key.slice(0,7));
           store.put(days[key],key);
         }
         const known = new Set(recent.map(f => f.id));
@@ -120,6 +123,41 @@ function csv(days,nutrients,scale) {
 }
 
 export function setupData({$,db,dayKey,shift,today,scale,nutrientUnits,meals,mealChoiceKey,welcomeKey,getTargets,refreshBackupDate,restored}) {
+  $("data-panel").innerHTML = `
+    <form id="csv-form" hidden>
+      <label>Date range<select id="csv-range">
+        <option value="7">Last 7 days</option><option value="30">Last 30 days</option>
+        <option value="all">All time</option><option value="custom">Custom</option>
+      </select></label>
+      <fieldset id="csv-dates" hidden disabled>
+        <label class="field">From<input id="csv-from" type="date" required></label>
+        <label class="field">Through<input id="csv-to" type="date" required></label>
+      </fieldset>
+      <button class="primary">Create CSV</button>
+    </form>
+    <div id="restore-panel" hidden>
+      <p>Choose a Sprig backup (.json) to preview it before importing.</p>
+      <input type="file" id="backup-file" accept=".json,application/json" hidden>
+      <button class="text-button" id="choose-backup">Choose file</button>
+      <div id="restore-options" hidden>
+        <h3 id="restore-summary"></h3>
+        <p id="restore-count"></p>
+        <button class="primary" id="merge-backup">Merge</button>
+        <p>Add missing entries. Keep current entries, targets and preferences.</p>
+        <button class="text-button danger" id="replace-backup">Replace existing data…</button>
+      </div>
+      <div id="replace-confirm" hidden>
+        <h3>Replace all data?</h3>
+        <p>This will overwrite your entire diary, recent foods, targets and preferences with this backup. This can’t be undone.</p>
+        <button class="text-button danger" id="confirm-replace">Replace all data</button>
+        <button class="text-button" id="cancel-replace">Cancel</button>
+      </div>
+    </div>
+    <p id="file-status" role="status"></p>
+    <div id="file-actions" hidden>
+      <button id="share-file" class="primary">Share or save</button>
+      <button id="download-file" class="text-button">Download</button>
+    </div>`;
   const status = $("file-status"), panel = $("data-panel"), settings = $("settings-body");
   let origin, file, backup, generation = 0, writing = false;
   function back() {
